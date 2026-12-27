@@ -8,7 +8,7 @@
 
 An unofficial open-source launcher for Arizona RP and Rodina RP: server list with player counts and ping, game download and repair, MoonLoader with libraries, and a portable mode. A single file, no installation and no administrator rights. The interface is in Russian only.
 
-![Open Launcher window: server list with player counts and ping, game settings and the Play button](docs/launcher.png)
+![Open Launcher window: section menu, server list with player counts and ping, and the launch panel with a desert landscape](docs/launcher.png)
 
 > [!IMPORTANT]
 > This launcher is not affiliated with the Arizona Games team. Download it only from the [releases page](https://github.com/voqamu/OpenLauncher/releases/latest). The file has no digital signature, so Windows may show a warning: [what to do about it](#if-windows-warns-about-an-unknown-publisher).
@@ -23,7 +23,7 @@ An unofficial open-source launcher for Arizona RP and Rodina RP: server list wit
 - **Crash help:** if the game crashes, the launcher reads the logs, names the likely culprit and offers to start the game once without scripts.
 - **Launcher updates:** it notices a new version by itself, but installs it only when you press the button.
 
-There are also favourite servers, several saved nicknames, desktop shortcuts to a chosen server and game launch settings.
+There are four colour palettes to choose from, dark and light. There are also favourite servers, several saved nicknames, desktop shortcuts to a chosen server and game launch settings.
 
 ## Download
 
@@ -56,7 +56,7 @@ Use it to keep the game together with the launcher: move both to another drive o
 
 **How to turn it on.** There is no switch: the mode works when the game is inside the launcher folder. There are two ways:
 
-- click «Скачать игру в папку лаунчера» (download the game to the launcher folder) in the «Портативный режим» section;
+- click «Скачать игру в папку лаунчера» (download the game to the launcher folder) in the «Файлы игры» (game files) section;
 - or close the game and copy its `arizona` folder into a `game` folder next to `OpenLauncher.exe`, so that you get `game\arizona\gta_sa.exe`.
 
 Start the game from the launcher, not from `gta_sa.exe`.
