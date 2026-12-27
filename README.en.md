@@ -21,9 +21,9 @@ An unofficial open-source launcher for Arizona RP and Rodina RP: server list wit
 - **Repair («Починить игру»):** finds damaged and missing files and downloads only those.
 - **Reset («Сбросить игру»):** moves MoonLoader, scripts and mods to a backup folder and gives you a clean game.
 - **Crash help:** if the game crashes, the launcher reads the logs, names the likely culprit and offers to start the game once without scripts.
-- **Launcher updates:** it notices a new version by itself, but installs it only when you press the button.
+- **Launcher updates:** it notices a new version by itself, but installs it only when you press the button and only if it carries the author's signature.
 
-There are four colour palettes to choose from, dark and light. There are also favourite servers, several saved nicknames, desktop shortcuts to a chosen server and game launch settings.
+There are four colour palettes to choose from, dark and light. There are also x2 and x4 marks in the server list, the time until PayDay on Arizona, favourite servers, several saved nicknames, desktop shortcuts to a chosen server and game launch settings.
 
 ## Download
 
@@ -75,7 +75,7 @@ Open Launcher was inspired by the [mini launcher by Air](https://t.me/by_air/63)
 
 Air made a small program that only starts the game, while Open Launcher also downloads, repairs and updates the game and helps with mods.
 
-| | Air 8.0 | Open Launcher 1.3.0 |
+| | Air 8.0 | Open Launcher 1.4.0 |
 |---|---|---|
 | Starts the game without a forced file check and re-download | yes | yes |
 | Arizona and Rodina | yes | yes |
@@ -84,7 +84,7 @@ Air made a small program that only starts the game, while Open Launcher also dow
 | Tells you when a game update is out | yes | yes |
 | Downloads, updates and repairs the game | no, the official launcher does that | yes, updates only the game in its own folder |
 | Mod conflicts and crashes | you sort them out yourself | names the likely cause of a crash |
-| File signed with a certificate | yes | no, Windows may show a warning |
+| File signed with a certificate | yes | no, Windows may show a warning. The launcher checks its own updates against the author's key |
 | Source code | we found no link to it | [open](open-launcher/src), GPL 3.0 |
 
 If you only need to start a ready build quickly, the launcher by Air is enough. The information about it was taken in December 2026 from the version 8.0 instructions and the author's posts about versions [6.0](https://t.me/by_air/20), [7.0](https://t.me/by_air/50) and [8.0](https://t.me/by_air/63). If something is out of date, [let us know](https://github.com/voqamu/OpenLauncher/issues).
