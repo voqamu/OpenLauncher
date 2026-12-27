@@ -26,6 +26,9 @@
         </Border>
         <TextBlock x:Name="KindText" Style="{DynamicResource Note}"/>
       </StackPanel>
+      <CheckBox x:Name="FullCopy" Margin="0,14,0,0" VerticalContentAlignment="Top" AutomationProperties.Name="Отдельная полная копия игры">
+        <StackPanel><TextBlock Text="Отдельная полная копия игры" TextWrapping="Wrap"/><TextBlock Text="Для рискованных модов: основная игра не меняется совсем, но нужно около 11 ГБ" Style="{DynamicResource Note}"/></StackPanel>
+      </CheckBox>
       <TextBlock x:Name="Info" Style="{DynamicResource Note}" Margin="0,12,0,0"/>
       <TextBlock x:Name="Warning" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" Margin="0,12,0,0"/>
     </StackPanel>

@@ -17,7 +17,9 @@ namespace OpenLauncher
         public string Name { get { return Build.Name; } }
         public bool Current { get; set; }
         public bool Missing { get { return Path == null; } }
-        public string Where { get { return Path ?? L.T("Игра не найдена: {0}. Возможно, отключён диск или папку перенесли", Build.Folder); } }
+        /// <summary>Сколько занимают отличия невыбранной лёгкой сборки.</summary>
+        public long Size;
+        public string Where { get { return Path != null && Build.Id != null && !Build.Active ? L.T("Хранятся только отличия от игры, {0}", Share.SizeText(Size)) : Path ?? L.T("Игра не найдена: {0}. Возможно, отключён диск или папку перенесли", Build.Folder); } }
         public string ChooseName { get { return L.T("Выбрать сборку {0}", Name); } }
     }
 
@@ -61,7 +63,9 @@ namespace OpenLauncher
     /// <summary>Что показать в окне новой сборки и что ответил игрок.</summary>
     public sealed class BuildQuestion
     {
-        public string Heading, Button, Info = "", Warning = "";
+        public string Heading, Button, Info = "", FullInfo = "", Warning = "";
+        public bool CanBeLight;       // предложить на выбор лёгкую сборку или полную копию
+        public bool Full;
         public List<GameBuild> Others;
         public GameBuild Old;         // сборка, которую переименовывают
         public bool WithKinds;        // спросить, копия с модами или чистая игра
@@ -86,15 +90,24 @@ namespace OpenLauncher
             window.SourceInitialized += (s, e) => LookView.TitleBar(window);
             Func<string, TextBlock> text = name => (TextBlock)window.FindName(name);
             text("Heading").Text = q.Heading;
-            text("Info").Text = q.Info;
-            text("Info").Visibility = q.Info.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            var full = (CheckBox)window.FindName("FullCopy");
+            full.Visibility = q.CanBeLight ? Visibility.Visible : Visibility.Collapsed;
+            full.IsChecked = q.Full;
+            Action info = () =>
+            {
+                text("Info").Text = full.IsChecked == true ? q.FullInfo : q.Info;
+                text("Info").Visibility = text("Info").Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            };
+            full.Checked += (s, e) => info();
+            full.Unchecked += (s, e) => info();
+            info();
             text("Warning").Text = q.Warning;
             text("Warning").Visibility = q.Warning.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             ((StackPanel)window.FindName("Options")).Visibility = q.WithKinds ? Visibility.Visible : Visibility.Collapsed;
             var clean = (RadioButton)window.FindName("Clean");
             Action kind = () => text("KindText").Text = clean.IsChecked == true
                 ? L.T("Официальная игра без MoonLoader, скриптов и модов. Чего не хватает, скачается с сервера.")
-                : L.T("Всё как сейчас, со скриптами и их настройками. Меняйте копию как угодно, основная игра останется целой.");
+                : L.T("Всё как сейчас, со скриптами и их настройками. Прежняя сборка останется такой, какая она сейчас.");
             clean.Checked += (s, e) => kind();
             clean.Unchecked += (s, e) => kind();
             kind();
@@ -110,6 +123,7 @@ namespace OpenLauncher
                 if (problem != null) return;
                 q.Name = box.Text.Trim();
                 q.Clean = clean.IsChecked == true;
+                q.Full = full.IsChecked == true;
                 window.DialogResult = true;
             };
             window.Loaded += (s, e) => { box.Focus(); box.SelectAll(); };

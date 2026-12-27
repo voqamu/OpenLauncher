@@ -38,6 +38,7 @@ namespace OpenLauncher
         /// <returns>null, если игрок отказался.</returns>
         public static GameStart Prepare(Project project, Server server, Settings settings, string game, string launcher, string registered, string documents, Func<string, bool> ask)
         {
+            if (Swap.IsPending(launcher)) throw new InvalidOperationException(L.T("переключение сборки не закончено. Откройте лаунчер, он доведёт его до конца"));
             var start = new GameStart
             {
                 Game = game, Project = project,
@@ -134,6 +135,11 @@ namespace OpenLauncher
                 using (var files = FilesLock.TryTake(launcher))
                 {
                     if (files == null) throw new InvalidOperationException(L.T("лаунчер сейчас меняет файлы игры. Дождитесь, пока он закончит"));
+                    if (Swap.IsPending(launcher) && !Launch.IsGameRunning())
+                    {
+                        Swap.Recover(launcher);
+                        game = GameStart.FindFolder(project, settings, launcher) ?? game;
+                    }
                     if (Launch.IsGameRunning() && !ask(L.T("Игра уже запущена. Запустить ещё одну копию?"))) return false;
                     var start = GameStart.Prepare(project, server, settings, game, launcher, registered, documents, ask);
                     if (start == null) return false;

@@ -40,6 +40,8 @@ namespace OpenLauncher
     {
         /// <summary>Папка игры в том же виде, что и в настройках, см. Portable.ToSaved.</summary>
         public string Game { get; set; }
+        /// <summary>Лёгкая сборка, к которой относится запись: папка игры у них общая. null, если сборка в этой папке одна.</summary>
+        public string Build { get; set; }
         public List<ScriptSet> Sets { get; set; }
         /// <summary>Как было до изменений. null, если лаунчер ещё ничего не менял.</summary>
         public ScriptState Before { get; set; }
@@ -71,7 +73,7 @@ namespace OpenLauncher
         /// <summary>Запись о папке игры. Если её нет, пустая. Ошибку чтения не прячет: иначе наборы затёрлись бы пустым списком.</summary>
         public static GameScripts Load(string launcher, string game)
         {
-            lock (Gate) return Of(ReadAll(launcher), Portable.ToSaved(game, launcher));
+            lock (Gate) return Of(ReadAll(launcher), Portable.ToSaved(game, launcher), launcher);
         }
 
         /// <summary>Меняет запись о папке игры и сохраняет файл. Записи о других папках остаются.</summary>
@@ -80,7 +82,7 @@ namespace OpenLauncher
             lock (Gate)
             {
                 var all = ReadAll(launcher);
-                var one = Of(all, Portable.ToSaved(game, launcher));
+                var one = Of(all, Portable.ToSaved(game, launcher), launcher);
                 if (!all.Contains(one)) all.Add(one);
                 change(one);
                 SmallFile.Write(Path.Combine(launcher, FileName), new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(all));
@@ -88,9 +90,26 @@ namespace OpenLauncher
             }
         }
 
-        private static GameScripts Of(List<GameScripts> all, string saved)
+        private static GameScripts Of(List<GameScripts> all, string saved, string launcher)
         {
-            return all.FirstOrDefault(g => saved.Equals(g.Game, StringComparison.OrdinalIgnoreCase)) ?? new GameScripts { Game = saved, Sets = new List<ScriptSet>() };
+            var build = Builds.ActiveId(launcher, saved);
+            return all.FirstOrDefault(g => saved.Equals(g.Game, StringComparison.OrdinalIgnoreCase) && g.Build == build) ?? new GameScripts { Game = saved, Build = build, Sets = new List<ScriptSet>() };
+        }
+
+        /// <summary>Игра обзавелась лёгкими сборками: всё, что было записано о её скриптах, относится к нынешней.</summary>
+        /// <param name="copy">Новая сборка с теми же скриптами, ей достаются такие же наборы. null, если её скрипты другие.</param>
+        public static void Attach(string launcher, string game, string id, string copy)
+        {
+            lock (Gate)
+            {
+                var saved = Portable.ToSaved(game, launcher);
+                var all = ReadAll(launcher);
+                var mine = all.Where(g => saved.Equals(g.Game, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (!mine.Any(g => g.Build == id)) foreach (var g in mine.Where(g => g.Build == null).Take(1)) g.Build = id;
+                var from = mine.FirstOrDefault(g => g.Build == id);
+                if (copy != null && from != null) all.Add(new GameScripts { Game = saved, Build = copy, Sets = from.Sets });
+                if (from != null) SmallFile.Write(Path.Combine(launcher, FileName), new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(all));
+            }
         }
 
         private static List<GameScripts> ReadAll(string launcher)

@@ -47,7 +47,10 @@ namespace OpenLauncher
         }
 
         /// <summary>Полный путь к игре на этом компьютере или null, если её там нет.</summary>
-        public static string FromSaved(string saved, string launcher)
+        public static string FromSaved(string saved, string launcher) { return FromSaved(saved, launcher, Launch.HasGame); }
+
+        /// <param name="fits">Как узнать нужную папку.</param>
+        public static string FromSaved(string saved, string launcher, Func<string, bool> fits)
         {
             if (string.IsNullOrWhiteSpace(saved)) return null;
             try
@@ -55,12 +58,12 @@ namespace OpenLauncher
                 if (saved[0] != '\\' || saved.StartsWith("\\\\")) // полный путь или путь от папки лаунчера
                 {
                     var folder = Path.GetFullPath(Path.Combine(launcher, saved));
-                    return Launch.HasGame(folder) ? folder : null;
+                    return fits(folder) ? folder : null;
                 }
                 // Путь без буквы диска: сначала диск лаунчера, потом остальные.
                 var roots = new[] { Path.GetPathRoot(Path.GetFullPath(launcher)) }
                     .Concat(DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady).Select(d => d.RootDirectory.FullName));
-                return roots.Select(r => Path.Combine(r, saved.TrimStart('\\'))).FirstOrDefault(Launch.HasGame);
+                return roots.Select(r => Path.Combine(r, saved.TrimStart('\\'))).FirstOrDefault(fits);
             }
             catch (ArgumentException) { return null; }
             catch (NotSupportedException) { return null; }

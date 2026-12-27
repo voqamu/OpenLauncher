@@ -5,7 +5,7 @@
     <Border DockPanel.Dock="Bottom" Margin="{DynamicResource PagePad}">
       <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,14,0,6">
         <WrapPanel>
-          <Button x:Name="Create" Content="Создать сборку" Style="{DynamicResource Main}" Margin="0,0,8,8" ToolTip="Копия нынешней игры или чистая игра без модов"/>
+          <Button x:Name="Create" Content="Создать сборку" Style="{DynamicResource Main}" Margin="0,0,8,8" ToolTip="С теми же модами или чистая игра без них"/>
           <Button x:Name="AddFolder" Content="Добавить готовую папку" Style="{DynamicResource Iconed}" Tag="M3 6H10L12 9H21V19H3Z" Margin="0,0,8,8" ToolTip="Если вторая игра уже есть на компьютере"/>
           <Button x:Name="ShareBuild" Content="Поделиться" Style="{DynamicResource Iconed}" Tag="M12 15V3 M7 8L12 3 17 8 M5 13V20H19V13" Margin="0,0,8,8" ToolTip="Один файл с модами выбранной сборки. Без самой игры, паролей и личных настроек"/>
           <Button x:Name="ImportBuild" Content="Открыть файл друга" Style="{DynamicResource Iconed}" Tag="M12 3V14 M7 10L12 15 17 10 M4 20H20" Margin="0,0,0,8" ToolTip="Поставить моды из файла .olbuild в новую сборку"/>
@@ -15,7 +15,7 @@
     <ScrollViewer Style="{DynamicResource Page}">
       <StackPanel Margin="{DynamicResource PagePad}">
         <TextBlock Text="Сборки" Style="{DynamicResource Heading}" Margin="0,20,0,2"/>
-        <TextBlock Text="Сборка это отдельная папка с игрой: свои моды, скрипты и текстуры. «Играть» запускает выбранную." Style="{DynamicResource Note}" Margin="0,0,0,14"/>
+        <TextBlock Text="У каждой сборки свои моды, скрипты и текстуры, а игра одна. «Играть» запускает выбранную." Style="{DynamicResource Note}" Margin="0,0,0,14"/>
         <TextBlock x:Name="Empty" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,8">
           <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style></TextBlock.Style>
         </TextBlock>

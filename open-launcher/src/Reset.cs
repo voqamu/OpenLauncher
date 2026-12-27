@@ -126,7 +126,7 @@ namespace OpenLauncher
         private static bool IsLauncherFile(string path, string program)
         {
             var name = Path.GetFileName(path).ToLowerInvariant();
-            return path.Equals(program, StringComparison.OrdinalIgnoreCase) || name.StartsWith("openlauncher") || name.StartsWith("settings.json") || name == "files.lock" || name == LauncherLog.FileName || name.StartsWith(GameRun.FileName) || name.StartsWith(NoScripts.FileName) || name.StartsWith(ScriptSets.FileName) || name.StartsWith(Builds.FileName) ||
+            return path.Equals(program, StringComparison.OrdinalIgnoreCase) || name.StartsWith("openlauncher") || name.StartsWith("settings.json") || name == "files.lock" || name == LauncherLog.FileName || name.StartsWith(GameRun.FileName) || name.StartsWith(NoScripts.FileName) || name.StartsWith(ScriptSets.FileName) || name.StartsWith(Builds.FileName) || name.StartsWith(Swap.JournalName) ||
                 (new[] { "servers-", "files-", "installed-" }.Any(name.StartsWith) && name.Contains(".json"));
         }
 
@@ -199,7 +199,7 @@ namespace OpenLauncher
         }
 
         /// <summary>Убирает папку и те, в которых она лежит, если они опустели. Папку с файлами Windows так не удалит.</summary>
-        private static void RemoveEmpty(string root, string folder)
+        internal static void RemoveEmpty(string root, string folder)
         {
             try
             {

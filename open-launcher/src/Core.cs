@@ -633,8 +633,12 @@ namespace OpenLauncher
             return places.FirstOrDefault(HasGame);
         }
 
+        /// <summary>Проверки отвечают сами, чтобы не зависеть от игры, в которую сейчас играют на этом компьютере. Обычно null.</summary>
+        internal static Func<bool> Running = null;
+
         public static bool IsGameRunning()
         {
+            if (Running != null) return Running();
             var found = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(GameExe));
             foreach (var p in found) p.Dispose();
             return found.Length > 0;

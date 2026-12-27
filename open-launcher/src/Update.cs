@@ -207,6 +207,12 @@ namespace OpenLauncher
             return plan;
         }
 
+        /// <summary>Изменённые файлы res: они предназначены для правки, и обычная сверка их пропускает.</summary>
+        public static List<GameFile> Edited(IEnumerable<GameFile> files, string game)
+        {
+            return files.Where(f => f.Type == "res" && File.Exists(Path.Combine(game, f.Target)) && !FileCheck.Md5(Path.Combine(game, f.Target)).Equals(f.Hash, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
         /// <summary>
         /// Размер и время совпали: файл тот же. Если отличается только время, сверяется содержимое.
         /// Программы сверяются по содержимому всегда. Две секунды разницы допускают флешки с FAT.

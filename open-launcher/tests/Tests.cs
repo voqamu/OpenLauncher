@@ -40,7 +40,10 @@ static partial class Tests
                 new Action[] { () => ListOfBuilds(dir), () => CopyOfBuild(dir), ShareRules, () => Sharing(dir), ColoursFromSettings, () => SharingLook(dir), () => SecretsInScripts(dir), () => PcChecks(dir), Languages },
                 new Action[] { () => LauncherUpdate(dir) }, // эти три самые долгие, поэтому идут отдельно
                 new Action[] { () => GameUpdating(dir) },
-                new Action[] { () => FullCheckAndReset(dir) }
+                new Action[] { () => FullCheckAndReset(dir) },
+                new Action[] { () => SwapBuilds(dir), () => SwapBranch(dir), () => SwapRefused(dir) },
+                new Action[] { () => SwapInterrupted(dir, false, 1) }, new Action[] { () => SwapInterrupted(dir, false, 2) }, new Action[] { () => SwapInterrupted(dir, false, 3) },
+                new Action[] { () => SwapInterrupted(dir, true, 1) }, new Action[] { () => SwapInterrupted(dir, true, 2) }, new Action[] { () => SwapInterrupted(dir, true, 3) }
             };
             var part = Array.IndexOf(argv, "--part");
             foreach (var test in part < 0 ? parts.SelectMany(p => p) : parts[int.Parse(argv[part + 1]) - 1]) test();

@@ -197,9 +197,11 @@ namespace OpenLauncher
             { "Удалить", "Delete" },
 
             // ---------- Раздел «Сборки» и его окна ----------
-            { "Сборка это отдельная папка с игрой: свои моды, скрипты и текстуры. «Играть» запускает выбранную.", "A build is a separate game folder with its own mods, scripts and textures. “Play” starts the chosen one." },
+            { "У каждой сборки свои моды, скрипты и текстуры, а игра одна. «Играть» запускает выбранную.", "Each build has its own mods, scripts and textures, and the game is one. “Play” starts the chosen build." },
+            { "Отдельная полная копия игры", "Separate full copy of the game" },
+            { "Для рискованных модов: основная игра не меняется совсем, но нужно около 11 ГБ", "For risky mods: the main game does not change at all, but it needs about 11 GB" },
             { "Создать сборку", "Create a build" },
-            { "Копия нынешней игры или чистая игра без модов", "A copy of the current game or a clean game without mods" },
+            { "С теми же модами или чистая игра без них", "With the same mods or a clean game without them" },
             { "Добавить готовую папку", "Add an existing folder" },
             { "Если вторая игра уже есть на компьютере", "If there is already another game on this PC" },
             { "Поделиться", "Share" },
@@ -521,6 +523,29 @@ namespace OpenLauncher
             { "Не удалось открыть сборку: {0}.", "Could not open the build: {0}." },
             { "Это сборка для {0}. Сначала выберите {0} слева вверху.", "This build is for {0}. Choose {0} at the top left first." },
 
+            { "Не удалось создать сборку: {0}.", "Could not create the build: {0}." },
+            { "Хранятся только отличия от официальной игры: моды, скрипты и изменённые файлы. При переключении лаунчер меняет их местами в папке {0}. Две сборки одновременно не запустить.", "Only the differences from the official game are kept: mods, scripts and changed files. When you switch, the launcher swaps them in the folder {0}. Two builds cannot run at the same time." },
+            { "Прошлое переключение сборки ещё не закончено. Закройте игру и откройте лаунчер снова, он доведёт его до конца.", "The last switch of builds is not finished yet. Close the game and open the launcher again, it will finish it." },
+            { "Эта сборка сейчас стоит в игре. Сначала выберите в той же игре другую.", "This build is in the game right now. Choose another one in the same game first." },
+            { "Ищу, чем отличается нынешняя сборка...", "Looking for what is different in the current build..." },
+            { "Скачать официальные файлы?\n\nНынешняя сборка заменила их своими, а новой они нужны. Размер: {0}, с сервера {1}. В следующий раз скачивать не придётся.", "Download official files?\n\nThe current build replaced them with its own, and the new one needs them. Size: {0}, from the {1} server. You will not have to download them next time." },
+            { "Меняю файлы местами...", "Swapping files..." },
+            { "Сначала закройте игру: сборки меняются файлами.", "Close the game first: builds swap files." },
+            { "в списке сборок не отмечено, какая сейчас стоит в игре", "the list of builds does not say which one is in the game now" },
+            { "Сборка не менялась.", "The build was not changed." },
+            { "Не удалось переключить сборку: {0}.", "Could not switch the build: {0}." },
+            { "Переключение сборки прервалось, и закончить его пока не получилось: {0}. Лаунчер попробует снова.", "Switching builds was interrupted, and it could not be finished yet: {0}. The launcher will try again." },
+            { "переключение сборки ещё не закончено", "switching builds is not finished yet" },
+            { "переключение сборки не закончено. Откройте лаунчер, он доведёт его до конца", "switching builds is not finished. Open the launcher, it will finish it" },
+
+            // ---------- Swap.cs ----------
+            { "нет связи с сервером, а без свежего списка файлов не понять, что изменили вы, а что обновление игры", "there is no connection to the server, and without a fresh file list it is impossible to tell your changes from a game update" },
+            { "прошлая замена файлов ещё не закончена", "the last swap of files is not finished yet" },
+            { "{0}. Вернуть файлы сразу не вышло, лаунчер сделает это при следующем запуске", "{0}. The files could not be put back right away, the launcher will do it next time it starts" },
+            { "на диске с игрой не хватает места, нужно {0}", "there is not enough space on the game's drive, {0} needed" },
+            { "журнал замены файлов {0} испорчен", "the journal of the file swap {0} is damaged" },
+            { "не найдена папка с игрой {0}. Возможно, отключён диск", "the game folder {0} was not found. The drive may be disconnected" },
+
             // ---------- Builds.cs и BuildsView.cs ----------
             { "Введите название.", "Enter a name." },
             { "Название длиннее {0} символов.", "The name is longer than {0} characters." },
@@ -534,7 +559,8 @@ namespace OpenLauncher
             { "Игра не найдена: {0}. Возможно, отключён диск или папку перенесли", "Game not found: {0}. The drive may be disconnected or the folder moved" },
             { "Выбрать сборку {0}", "Choose the build {0}" },
             { "Официальная игра без MoonLoader, скриптов и модов. Чего не хватает, скачается с сервера.", "The official game without MoonLoader, scripts and mods. What is missing is downloaded from the server." },
-            { "Всё как сейчас, со скриптами и их настройками. Меняйте копию как угодно, основная игра останется целой.", "Everything as it is now, with scripts and their settings. Change the copy as you like, the main game stays intact." },
+            { "Всё как сейчас, со скриптами и их настройками. Прежняя сборка останется такой, какая она сейчас.", "Everything as it is now, with scripts and their settings. The previous build stays the way it is now." },
+            { "Хранятся только отличия от игры, {0}", "Only the differences from the game are kept, {0}" },
             { "Поделиться сборкой «{0}»", "Share the build “{0}”" },
             { "Из настроек берутся только цвета, худ и графика. Не попадут остальные настройки, журналы и другие личные файлы: {0}.", "From settings only colours, HUD and graphics are taken. Other settings, logs and other personal files are left out: {0}." },
             { "Программы, которые загрузит игра: {0}.", "Programs the game will load: {0}." },

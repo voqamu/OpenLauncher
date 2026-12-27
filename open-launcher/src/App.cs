@@ -679,7 +679,7 @@ namespace OpenLauncher
         /// <summary>Всё, что окну нужно знать о папке игры. Собирается в фоне: уснувший диск отвечает по несколько секунд.</summary>
         private sealed class FolderState
         {
-            public string Game, DllProblem;
+            public string Game, DllProblem, SwapProblem; // SwapProblem: почему не удалось закончить прерванное переключение сборки
             public List<string> Dlls = new List<string>();
             public bool? ModernCore; // null, если узнать не удалось
             public bool MoonLoader;
@@ -687,7 +687,8 @@ namespace OpenLauncher
 
             public static FolderState Read(Project project, string saved, string launcher)
             {
-                var state = new FolderState { Game = GameStart.FindFolder(project, saved, launcher) };
+                var state = new FolderState { SwapProblem = FinishSwap(launcher) };
+                state.Game = GameStart.FindFolder(project, saved, launcher);
                 if (state.Game == null) return state;
                 if (!NoScripts.IsPending(launcher) && !Launch.IsGameRunning()) NoScripts.RestoreLeft(state.Game);
                 try { state.Dlls = Preload.Find(state.Game); }
@@ -697,6 +698,18 @@ namespace OpenLauncher
                 try { state.Broken = OpenLauncher.Mods.Find(OpenLauncher.Mods.FolderOf(state.Game)).Count(m => m.Enabled && m.HasProblem); }
                 catch (Exception) { } // о папке, которая не читается, скажет раздел «Моды»
                 return state;
+            }
+
+            /// <summary>Доводит до конца переключение сборки, которое прервали, например выключив компьютер.</summary>
+            private static string FinishSwap(string launcher)
+            {
+                if (!Swap.IsPending(launcher)) return null;
+                using (var files = FilesLock.TryTake(launcher))
+                {
+                    if (files == null) return null; // переключение идёт прямо сейчас
+                    try { Swap.Recover(launcher); return null; }
+                    catch (Exception e) { return Reason(e); }
+                }
             }
 
             public static bool? HasModernCore(string game)
@@ -732,6 +745,7 @@ namespace OpenLauncher
             var moved = again || found == null || found.Game != state.Game;
             if (moved && found != null && (switching || checking)) return; // с прежней папкой как раз идёт работа, новую покажем в следующий раз
             found = state;
+            if (state.SwapProblem != null) Fail(L.T("Переключение сборки прервалось, и закончить его пока не получилось: {0}. Лаунчер попробует снова.", state.SwapProblem));
             ShowBroken(state.Broken);
             if (moved) { ShowFolder(); var ignored = CheckPcAsync(false); }
             else { ShowPreload(); ShowModernCore(); ShowUpdateButtons(); ShowMods(); }
@@ -919,6 +933,7 @@ namespace OpenLauncher
         /// <param name="full">Полная сверка для починки и сброса или null.</param>
         private UpdatePlan PlanUpdate(Project current, string game, string json, string graphics, FullCheck full = null)
         {
+            if (Swap.IsPending(folder)) throw new IOException(L.T("переключение сборки ещё не закончено"));
             var tag = graphics ?? (settings.IsOn(GameOption.All.First(o => o.Flag == Graphics.Flag)) ? Graphics.New : Graphics.Old);
             var path = GameUpdate.InstalledPath(folder, current, game);
             // В installed-*.json записаны файлы только тех игр, что лежат рядом с лаунчером. Новая установка идёт туда же.

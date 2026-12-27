@@ -60,7 +60,7 @@ namespace OpenLauncher
             List<BuildRow> rows;
             try
             {
-                rows = await Task.Run(() => Builds.List(folder, current, game).Select(b => new BuildRow { Build = b, Path = b.Find(folder), Current = Builds.IsAt(b, game, folder) }).ToList());
+                rows = await Task.Run(() => Builds.List(folder, current, game).Select(b => new BuildRow { Build = b, Path = b.Find(folder), Current = Builds.IsAt(b, game, folder), Size = b.Id != null && !b.Active ? Swap.SizeOf(folder, b.Id) : 0 }).ToList());
             }
             catch (Exception e)
             {
@@ -87,7 +87,7 @@ namespace OpenLauncher
             try
             {
                 var list = Builds.List(folder, current, before);
-                if (!list.Any(b => Builds.IsAt(b, now, folder)))
+                if (!list.Any(b => Builds.IsIn(b, now, folder)))
                     list.Add(new GameBuild { Project = current.Id, Name = Builds.FreeName(list, name ?? (list.Count == 0 ? L.T("Основная") : L.T("Сборка"))), Folder = Portable.ToSaved(now, folder) });
                 Builds.Save(folder, current, list);
             }
@@ -99,6 +99,7 @@ namespace OpenLauncher
         {
             if (switching) { Say(L.T("Подождите, меняются файлы игры.")); return false; }
             if (mods != null && mods.Working) { Say(L.T("Подождите, в разделе «Моды» ещё идёт установка.")); return false; }
+            if (Swap.IsPending(folder)) { Fail(L.T("Прошлое переключение сборки ещё не закончено. Закройте игру и откройте лаунчер снова, он доведёт его до конца.")); return false; }
             return !WithoutScriptsNow();
         }
 
@@ -108,6 +109,7 @@ namespace OpenLauncher
             var game = await Task.Run(() => row.Build.Find(folder));
             if (game == null) { Say(L.T("Папка этой сборки не найдена. Если она на другом диске, подключите его.")); ShowBuilds(); return; }
             if (!CanWork()) return;
+            if (row.Build.Id != null && !row.Build.Active) { await SwitchBuildAsync(row, game); return; }
             KeepBuilds(project, GameFolder, game, null);
             settings.GameFolders[project.Id] = row.Build.Folder;
             Save();
@@ -143,7 +145,7 @@ namespace OpenLauncher
             try
             {
                 var list = Builds.List(folder, project, GameFolder);
-                var old = list.FirstOrDefault(b => b.Folder.Equals(build.Folder, StringComparison.OrdinalIgnoreCase));
+                var old = list.FirstOrDefault(b => b.Is(build));
                 if (old == null) { ShowBuilds(); return; }
                 var q = new BuildQuestion { Heading = L.T("Новое название"), Button = L.T("Сохранить"), Others = list, Old = old, Name = old.Name };
                 if (!AskBuild(q)) return;
@@ -159,20 +161,158 @@ namespace OpenLauncher
         private void RemoveBuild(BuildRow row)
         {
             if (row.Current || switching) return;
-            if (!AskView.Ask(Window, Window.Resources, L.T("Убрать сборку «{0}» из списка?", row.Name) + "\n\n" + L.T("Файлы останутся в папке {0}. Если они не нужны, удалите эту папку сами.", row.Path ?? row.Build.Folder), false)) return;
+            if (row.Build.Id != null && row.Build.Active) { Say(L.T("Эта сборка сейчас стоит в игре. Сначала выберите в той же игре другую.")); return; }
+            if (!AskView.Ask(Window, Window.Resources, L.T("Убрать сборку «{0}» из списка?", row.Name) + "\n\n" + L.T("Файлы останутся в папке {0}. Если они не нужны, удалите эту папку сами.", StoreOf(row)), false)) return;
             try
             {
-                Builds.Save(folder, project, Builds.List(folder, project, GameFolder).Where(b => !b.Folder.Equals(row.Build.Folder, StringComparison.OrdinalIgnoreCase)).ToList());
+                Builds.Save(folder, project, Builds.List(folder, project, GameFolder).Where(b => !b.Is(row.Build)).ToList());
                 Say(L.T("Сборка «{0}» убрана из списка, файлы на месте.", row.Name));
             }
             catch (Exception e) { Fail(L.T("Не удалось сохранить список сборок: {0}.", Reason(e))); }
             ShowBuilds();
         }
 
+        /// <summary>Где лежат файлы сборки: своя папка игры или папка с отличиями.</summary>
+        private string StoreOf(BuildRow row)
+        {
+            if (row.Build.Id == null || row.Build.Active) return row.Path ?? row.Build.Folder;
+            var files = Swap.FilesOf(folder, row.Build.Id);
+            return Directory.Exists(files) ? files : Swap.Home(folder, row.Build.Id);
+        }
+
         private void OpenBuildFolder(BuildRow row)
         {
-            try { using (System.Diagnostics.Process.Start("explorer.exe", "\"" + row.Path + "\"")) { } }
+            try { using (System.Diagnostics.Process.Start("explorer.exe", "\"" + StoreOf(row) + "\"")) { } }
             catch (Exception e) { Fail(L.T("Не удалось открыть папку: {0}", e.Message)); }
+        }
+
+        // ---------- Лёгкие сборки ----------
+
+        /// <summary>Сверяет игру со списком и решает, какие файлы поменять местами. В игре ничего не меняет.</summary>
+        private async Task<SwapPlan> PrepareSwapAsync(Project current, string game, GameBuild from, GameBuild to)
+        {
+            Say(L.T("Получаю список файлов..."));
+            var list = await FileList.LoadAsync(current.FilesUrl, FileList.SavedPath(folder, current));
+            Say(L.T("Ищу, чем отличается нынешняя сборка..."));
+            return await Task.Run(() =>
+            {
+                NoScripts.RestoreLeft(game);
+                var files = GameUpdate.Parse(list.Json, Graphics.Installed(Graphics.Parse(list.Json), game) ?? Graphics.Old);
+                var path = Swap.KnownPath(folder, current, game);
+                var known = GameUpdate.LoadInstalled(path);
+                var plan = Swap.Prepare(folder, current, game, from, to, files, GameUpdate.Names(list.Json), known, !list.Saved);
+                GameUpdate.SaveInstalled(path, known);
+                Swap.DropOutdated(folder, files);
+                return plan;
+            });
+        }
+
+        /// <summary>Скачивает официальные файлы, которых не хватает, и меняет сборки местами.</summary>
+        /// <returns>false, если игрок передумал.</returns>
+        private async Task<bool> CommitSwapAsync(SwapPlan plan)
+        {
+            if (plan.Missing.Count > 0)
+            {
+                var stage = Path.Combine(folder, GameUpdate.StageFolder, plan.Project.Id);
+                var missing = await Task.Run(() => plan.Missing.Where(f => !GameUpdate.IsStaged(stage, f)).ToList());
+                if (missing.Count > 0 && !Confirm(L.T("Скачать официальные файлы?\n\nНынешняя сборка заменила их своими, а новой они нужны. Размер: {0}, с сервера {1}. В следующий раз скачивать не придётся.", Share.SizeText(missing.Sum(f => f.Size)), plan.Project.Title))) return false;
+                await DownloadFilesAsync(missing, plan.Project, stage, L.T("Скачиваю файлы: "));
+                await Task.Run(() => Swap.Keep(folder, stage, plan.Missing));
+            }
+            if (stopUpdate) throw new OperationCanceledException();
+            if (Launch.IsGameRunning()) throw new IOException(L.T("сначала закройте игру"));
+            installing = true;
+            Say(L.T("Меняю файлы местами..."));
+            await Task.Run(() => Swap.Run(folder, plan));
+            return true;
+        }
+
+        private async Task SwitchBuildAsync(BuildRow row, string game)
+        {
+            if (checking) { Say(L.T("Подождите, идёт проверка файлов.")); return; }
+            if (Launch.IsGameRunning()) { Say(L.T("Сначала закройте игру: сборки меняются файлами.")); return; }
+            var current = project;
+            var done = false;
+            Busy(true);
+            stopUpdate = false;
+            try
+            {
+                if (filesLock == null) throw new IOException(L.T("файлы игры сейчас меняет другая копия лаунчера"));
+                var from = Builds.List(folder, current, game).FirstOrDefault(b => b.Id != null && Builds.IsAt(b, game, folder));
+                if (from == null) throw new IOException(L.T("в списке сборок не отмечено, какая сейчас стоит в игре"));
+                done = await CommitSwapAsync(await PrepareSwapAsync(current, game, from, row.Build));
+                if (done)
+                {
+                    KeepBuilds(current, GameFolder, game, null);
+                    settings.GameFolders[current.Id] = row.Build.Folder;
+                    Save();
+                }
+                Say(done ? L.T("Выбрана сборка «{0}».", row.Name) : L.T("Сборка не менялась."));
+            }
+            catch (Exception e)
+            {
+                Tell(!stopUpdate, stopUpdate ? L.T("Сборка не менялась.") : L.T("Не удалось переключить сборку: {0}.", Reason(e)));
+            }
+            finally
+            {
+                installing = false;
+                Get<Button>("StopUpdate").Visibility = Visibility.Collapsed;
+                Busy(false);
+            }
+            if (done) await BuildChangedAsync();
+        }
+
+        /// <summary>Новая сборка в той же игре. Нынешняя сохраняется целиком: её отличия остаются в папке builds.</summary>
+        /// <returns>false, если игрок передумал.</returns>
+        private async Task<bool> CreateLightAsync(Project current, string game, List<GameBuild> list, BuildQuestion q, SharedBuild shared)
+        {
+            var from = list.First(b => Builds.IsAt(b, game, folder));
+            var isNew = from.Id == null;
+            if (isNew) { from.Id = Swap.NewId(folder, current, list); from.Active = true; }
+            var to = new GameBuild { Project = current.Id, Name = q.Name, Folder = from.Folder, Id = Swap.NewId(folder, current, list) };
+            var part = Swap.Home(folder, to.Id) + Builds.Unfinished;
+            var listed = false;
+            var done = false;
+            try
+            {
+                await Task.Run(() => Builds.RemoveUnfinished(folder));
+                var plan = await PrepareSwapAsync(current, game, from, to);
+                if (shared != null)
+                {
+                    Say(L.T("Ставлю моды..."));
+                    await Task.Run(() =>
+                    {
+                        Directory.CreateDirectory(part);
+                        Share.Place(shared, part, GameUpdate.Names(File.ReadAllText(FileList.SavedPath(folder, current))), n => { if (stopUpdate) throw new OperationCanceledException(); });
+                        Directory.CreateDirectory(Swap.Home(folder, to.Id));
+                        Directory.Move(part, Swap.FilesOf(folder, to.Id));
+                    });
+                    plan = await PrepareSwapAsync(current, game, from, to); // теперь известно, что принесёт новая сборка
+                }
+                list.Add(to);
+                Builds.Save(folder, current, list);
+                listed = true;
+                var same = shared == null && !q.Clean;
+                ScriptSets.Attach(folder, game, from.Id, same ? to.Id : null);
+                if (same)
+                {
+                    var size = plan.Own.Sum(t => new FileInfo(Path.Combine(plan.Game, t)).Length);
+                    await Task.Run(() => Swap.Branch(folder, plan, ShowCopy(size)));
+                    done = true;
+                }
+                else done = await CommitSwapAsync(plan);
+                return done;
+            }
+            finally
+            {
+                if (!done && !Swap.IsPending(folder))
+                {
+                    if (listed) { list.Remove(to); if (isNew) from.Active = true; Builds.Save(folder, current, list); }
+                    var home = Swap.Home(folder, to.Id);
+                    if (Directory.Exists(home) && !Directory.Exists(part)) Directory.Move(home, part);
+                    Builds.Discard(part);
+                }
+            }
         }
 
         // ---------- Новая сборка ----------
@@ -203,45 +343,61 @@ namespace OpenLauncher
                 if (filesLock == null) throw new IOException(L.T("файлы игры сейчас меняет другая копия лаунчера"));
                 Say(L.T("Считаю размер игры..."));
                 var list = Builds.List(folder, current, source);
-                var full = source == null ? null : await Task.Run(() => Builds.PlanCopy(source, folder));
+                Builds.CopyPlan full = null;
+                string copyProblem = null; // мешает только полной копии
+                if (source != null)
+                    try { full = await Task.Run(() => Builds.PlanCopy(source, folder)); }
+                    catch (IOException e) { copyProblem = Reason(e); }
                 var free = FreeSpace(folder);
                 var size = (full == null ? 0 : full.Size) + (shared == null ? 0 : shared.Size);
                 var q = new BuildQuestion
                 {
                     Heading = shared == null ? L.T("Новая сборка") : L.T("Поставить сборку друга?"), Button = shared == null ? L.T("Создать") : L.T("Поставить"),
-                    Others = list, WithKinds = shared == null,
+                    Others = list, WithKinds = shared == null, CanBeLight = source != null, Full = source == null,
                     Name = Builds.FreeName(list, shared == null || shared.Info.Name.Length == 0 ? L.T("Сборка") : shared.Info.Name),
-                    Info = (source == null ? L.T("Игра скачается с сервера {0}, это около 11 ГБ.", current.Title) : L.T("Займёт на диске до {0}.", Share.SizeText(size))) +
+                    Info = L.T("Хранятся только отличия от официальной игры: моды, скрипты и изменённые файлы. При переключении лаунчер меняет их местами в папке {0}. Две сборки одновременно не запустить.", source),
+                    FullInfo = (source == null ? L.T("Игра скачается с сервера {0}, это около 11 ГБ.", current.Title) : L.T("Займёт на диске до {0}.", Share.SizeText(size))) +
                         (free < 0 ? "" : " " + L.T("Свободно {0}.", Share.SizeText(free))) + " " + L.T("Папка: {0}", target),
                     Warning = shared == null ? "" : L.T("Модов внутри: файлов {0}, {1}. Из них скриптов и программ: {2}. Они получат доступ к игре, вашему паролю и файлам. Ставьте, только если доверяете тому, кто прислал.", shared.Files.Count, Share.SizeText(shared.Size), shared.CodeCount) + (shared.Programs.Count == 0 ? "" : "\n\n" + L.T("Программы, которые загрузит игра: {0}.", Names(shared.Programs)))
                 };
                 if (!AskBuild(q)) { Say(L.T("Сборка не создавалась.")); return; }
-                if (free >= 0 && free < size + SpareSpace) throw new IOException(L.T("на диске лаунчера не хватает места, нужно {0}", Share.SizeText(size + SpareSpace)));
-
-                Get<Button>("StopUpdate").Visibility = Visibility.Visible;
-                started = true;
-                await Task.Run(() => { Builds.RemoveUnfinished(folder); File.Delete(known); }); // запись могла остаться от сборки, которую удалили вручную
-                if (shared != null || q.Clean) await MakeCleanAsync(current, source, unfinished, shared);
+                if (!q.Full)
+                {
+                    Get<Button>("StopUpdate").Visibility = Visibility.Visible;
+                    done = await CreateLightAsync(current, source, list, q, shared);
+                    if (done) Note(L.T("Сборка «{0}» готова и выбрана.", q.Name) + " " + L.T("Прежняя осталась в списке, к ней можно вернуться в любой момент."));
+                    else Say(L.T("Сборка не создавалась."));
+                }
                 else
                 {
-                    await Task.Run(() => Builds.Copy(full, unfinished, ShowCopy(full.Size)));
-                    if (Portable.IsBeside(source, folder)) await Task.Run(() => GameUpdate.SaveInstalled(known, GameUpdate.LoadInstalled(GameUpdate.InstalledPath(folder, current, source))));
-                }
+                    if (free >= 0 && free < size + SpareSpace) throw new IOException(L.T("на диске лаунчера не хватает места, нужно {0}", Share.SizeText(size + SpareSpace)));
+                    if (copyProblem != null) throw new IOException(copyProblem);
+                    Get<Button>("StopUpdate").Visibility = Visibility.Visible;
+                    started = true;
+                    await Task.Run(() => { Builds.RemoveUnfinished(folder); File.Delete(known); }); // запись могла остаться от сборки, которую удалили вручную
+                    if (shared != null || q.Clean) await MakeCleanAsync(current, source, unfinished, shared);
+                    else
+                    {
+                        await Task.Run(() => Builds.Copy(full, unfinished, ShowCopy(full.Size)));
+                        if (Portable.IsBeside(source, folder)) await Task.Run(() => GameUpdate.SaveInstalled(known, GameUpdate.LoadInstalled(GameUpdate.InstalledPath(folder, current, source))));
+                    }
 
-                if (stopUpdate) throw new OperationCanceledException();
-                installing = true;
-                Get<Button>("StopUpdate").Visibility = Visibility.Collapsed;
-                await Task.Run(() => Builds.Finish(unfinished, target));
-                done = true;
-                if (shared == null && !q.Clean) CopyScriptSets(source, target);
-                settings.GameFolders[current.Id] = Portable.ToSaved(target, folder);
-                Save();
-                Note(L.T("Сборка «{0}» готова и выбрана.", q.Name) + (source == null ? "" : " " + L.T("Прежняя осталась в списке, к ней можно вернуться в любой момент.")));
-                KeepBuilds(current, source, target, q.Name);
+                    if (stopUpdate) throw new OperationCanceledException();
+                    installing = true;
+                    Get<Button>("StopUpdate").Visibility = Visibility.Collapsed;
+                    await Task.Run(() => Builds.Finish(unfinished, target));
+                    done = true;
+                    if (shared == null && !q.Clean) CopyScriptSets(source, target);
+                    settings.GameFolders[current.Id] = Portable.ToSaved(target, folder);
+                    Save();
+                    Note(L.T("Сборка «{0}» готова и выбрана.", q.Name) + (source == null ? "" : " " + L.T("Прежняя осталась в списке, к ней можно вернуться в любой момент.")));
+                    KeepBuilds(current, source, target, q.Name);
+                }
             }
             catch (Exception e)
             {
-                Tell(!stopUpdate, stopUpdate ? L.T("Создание сборки остановлено, прежняя игра не изменилась.") : L.T("Не удалось создать сборку: {0}. Прежняя игра не изменилась.", Reason(e)));
+                if (Swap.IsPending(folder)) Fail(L.T("Не удалось создать сборку: {0}.", Reason(e))); // файлы вернёт следующий запуск, об этом сказано в самой ошибке
+                else Tell(!stopUpdate, stopUpdate ? L.T("Создание сборки остановлено, прежняя игра не изменилась.") : L.T("Не удалось создать сборку: {0}. Прежняя игра не изменилась.", Reason(e)));
             }
             // Не в finally: компилятор C# 5 не умеет там ждать. Все ошибки уже пойманы выше.
             if (started && !done) await DiscardBuildAsync(unfinished, known);

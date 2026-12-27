@@ -179,7 +179,7 @@ namespace OpenLauncher
             var files = GameUpdate.Parse(json, graphics ?? Graphics.Old);
             var check = GameUpdate.Check(files, game, installed);
             // Файлы res предназначены для правки, поэтому сверка их пропускает. Среди них шрифты худа и настройки неба.
-            var edited = files.Where(f => f.Type == "res" && IsAllowed(f.Target) && File.Exists(System.IO.Path.Combine(game, f.Target)) && !FileCheck.Md5(System.IO.Path.Combine(game, f.Target)).Equals(f.Hash, StringComparison.OrdinalIgnoreCase));
+            var edited = GameUpdate.Edited(files, game).Where(f => IsAllowed(f.Target));
             foreach (var f in check.Own.Concat(check.KeptFiles.Where(f => LookData.IsMatch(f.Target) || ShareLook.IsGraphic(f.Target))).Concat(edited))
             {
                 if (IsCode(f.Target) || !IsAllowed(f.Target)) continue;

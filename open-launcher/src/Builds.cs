@@ -4,7 +4,9 @@
 //   2. Список лежит в builds.json рядом с лаунчером. «Убрать из списка» не удаляет ни одного файла игры.
 //   3. Копии лежат в папке builds рядом с лаунчером, поэтому лаунчер сам их обновляет.
 //
-// Копия всегда полная. Жёсткие ссылки Windows сэкономили бы место, но у них общее содержимое: мод, записанный в файл
+// Обычная сборка хранит только свои отличия, см. Swap.cs. Здесь список сборок и полные копии, для рискованных модов.
+//
+// Полная копия и правда полная. Жёсткие ссылки Windows сэкономили бы место, но у них общее содержимое: мод, записанный в файл
 // копии, изменил бы и основную игру. Это проверено, и копия как раз нужна, чтобы такого не случилось.
 //
 // Копируется сначала в папку с окончанием .part, и только готовая получает настоящее имя.
@@ -29,6 +31,14 @@ namespace OpenLauncher
         /// <summary>Папка игры в том же виде, что и в настройках, см. Portable.ToSaved.</summary>
         public string Folder { get; set; }
 
+        /// <summary>Есть только у лёгких сборок, см. Swap.cs: у них общая папка игры. null, если у сборки своя папка.</summary>
+        public string Id { get; set; }
+        /// <summary>Из лёгких сборок одной игры сейчас в ней стоит эта.</summary>
+        public bool Active { get; set; }
+
+        /// <summary>Та же самая сборка.</summary>
+        public bool Is(GameBuild other) { return Folder.Equals(other.Folder, StringComparison.OrdinalIgnoreCase) && string.Equals(Id, other.Id, StringComparison.OrdinalIgnoreCase); }
+
         /// <summary>Полный путь или null, если игры там сейчас нет, например диск отключён.</summary>
         public string Find(string launcher) { return Portable.FromSaved(Folder, launcher); }
     }
@@ -45,12 +55,38 @@ namespace OpenLauncher
         public static List<GameBuild> List(string launcher, Project project, string current)
         {
             var all = ReadAll(launcher).Where(b => b.Project == project.Id).ToList();
-            if (current != null && !all.Any(b => IsAt(b, current, launcher)))
+            if (current != null && !all.Any(b => IsIn(b, current, launcher)))
                 all.Insert(0, new GameBuild { Project = project.Id, Name = FreeName(all, all.Count == 0 ? L.T("Основная") : L.T("Сборка")), Folder = Portable.ToSaved(current, launcher) });
             return all;
         }
 
-        public static bool IsAt(GameBuild build, string game, string launcher)
+        /// <summary>Сборка сейчас стоит в этой папке.</summary>
+        public static bool IsAt(GameBuild build, string game, string launcher) { return IsIn(build, game, launcher) && (build.Id == null || build.Active); }
+
+        /// <summary>Какая из лёгких сборок стоит в игре. null, если их у этой игры нет.</summary>
+        /// <param name="saved">Папка в том же виде, что и в настройках.</param>
+        public static string ActiveId(string launcher, string saved)
+        {
+            return ReadAll(launcher).Where(b => b.Id != null && b.Active && b.Folder.Equals(saved, StringComparison.OrdinalIgnoreCase)).Select(b => b.Id).FirstOrDefault();
+        }
+
+        /// <summary>Записывает, какая лёгкая сборка теперь стоит в игре.</summary>
+        public static void SetActive(string launcher, string project, string saved, string id)
+        {
+            var all = ReadAll(launcher);
+            var mine = all.Where(b => b.Id != null && b.Project == project && b.Folder.Equals(saved, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (!mine.Any(b => b.Id == id))
+            {
+                var lost = new GameBuild { Project = project, Folder = saved, Id = id, Name = FreeName(all.Where(b => b.Project == project), L.T("Сборка")) }; // список испортили или удалили, а сборка цела
+                all.Add(lost);
+                mine.Add(lost);
+            }
+            foreach (var b in mine) b.Active = b.Id == id;
+            Write(launcher, all);
+        }
+
+        /// <summary>Папка игры у сборки именно эта.</summary>
+        public static bool IsIn(GameBuild build, string game, string launcher)
         {
             return game != null && Portable.ToSaved(game, launcher).Equals(build.Folder, StringComparison.OrdinalIgnoreCase);
         }
@@ -59,6 +95,11 @@ namespace OpenLauncher
         public static void Save(string launcher, Project project, List<GameBuild> builds)
         {
             var all = ReadAll(launcher).Where(b => b.Project != project.Id).Concat(builds).ToList();
+            Write(launcher, all);
+        }
+
+        private static void Write(string launcher, List<GameBuild> all)
+        {
             SmallFile.Write(Path.Combine(launcher, FileName), new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(all));
         }
 
@@ -76,7 +117,7 @@ namespace OpenLauncher
                 File.Copy(path, path + ".bad", true); // испорчен: копия остаётся, начинаем заново. Сами игры на месте
                 return new List<GameBuild>();
             }
-            all.RemoveAll(b => b == null || b.Project == null || string.IsNullOrWhiteSpace(b.Name) || string.IsNullOrWhiteSpace(b.Folder));
+            all.RemoveAll(b => b == null || b.Project == null || string.IsNullOrWhiteSpace(b.Name) || string.IsNullOrWhiteSpace(b.Folder) || (b.Id != null && !FileCheck.IsSafeName(b.Id)));
             return all;
         }
 
@@ -147,7 +188,7 @@ namespace OpenLauncher
         }
 
         /// <summary>Журналы относятся к прошлым играм, в копии они только запутали бы разбор вылета.</summary>
-        private static bool IsJournal(string target)
+        internal static bool IsJournal(string target)
         {
             return target.StartsWith("crashlog\\", StringComparison.OrdinalIgnoreCase) || target.StartsWith("logs\\", StringComparison.OrdinalIgnoreCase) ||
                 Path.GetExtension(target).Equals(".log", StringComparison.OrdinalIgnoreCase) || Regex.IsMatch(target, @"\A(cef\\)?![^\\]*\.txt\z", RegexOptions.IgnoreCase);
