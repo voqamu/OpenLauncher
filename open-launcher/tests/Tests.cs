@@ -117,7 +117,7 @@ static class Tests
         Check("запасной список читается", ServerList.Parse(old, "arizona").Count == 1);
 
         Func<int, int, string> at = (m, s) => PayDay.Text(arizona, new DateTime(2026, 12, 27, 14, m, s, DateTimeKind.Utc));
-        Check("время до PayDay", at(0, 0) == "PayDay через 60 мин" && at(48, 30) == "PayDay через 12 мин" && at(59, 59) == "PayDay через 1 мин", at(48, 30));
+        Check("время до PayDay", at(0, 0) == "PayDay через 30 мин" && at(29, 59) == "PayDay через 1 мин" && at(30, 0) == "PayDay через 30 мин" && at(48, 30) == "PayDay через 12 мин" && at(59, 59) == "PayDay через 1 мин", at(48, 30));
         Check("для Rodina время PayDay не показывается", PayDay.Text(Project.ById("rodina"), DateTime.UtcNow) == "");
     }
 

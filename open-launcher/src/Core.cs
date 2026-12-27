@@ -542,7 +542,7 @@ namespace OpenLauncher
     public static class PayDay
     {
         /// <summary>Раз во сколько минут приходит PayDay, считая от начала часа.</summary>
-        public const int Every = 60;
+        public const int Every = 30;
 
         /// <summary>Для Rodina расписание не проверено, поэтому там ничего не показывается.</summary>
         public static string Text(Project project, DateTime utc)
