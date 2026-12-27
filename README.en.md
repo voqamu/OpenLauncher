@@ -83,7 +83,7 @@ Air made a small program that only starts the game, while Open Launcher also dow
 | Your own libraries from `preloading_plugins` | `.dll` and `.asi` | `.dll` only |
 | Tells you when a game update is out | yes | yes |
 | Downloads, updates and repairs the game | no, the official launcher does that | yes, updates only the game in its own folder |
-| Mod conflicts and crashes | you sort them out yourself | names the likely cause of a crash |
+| Mod conflicts and crashes | you sort them out yourself | names the likely cause of a crash and puts the scripts back as they were before your changes |
 | File signed with a certificate | yes | no, Windows may show a warning. The launcher checks its own updates against the author's key |
 | Source code | we found no link to it | [open](open-launcher/src), GPL 3.0 |
 
