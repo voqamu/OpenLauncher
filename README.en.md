@@ -69,6 +69,26 @@ Start the game from the launcher, not from `gta_sa.exe`.
 
 If Documents has been moved on your computer, for example to OneDrive, the `profile` folder does not work, and the launcher warns you before starting the game.
 
+## Inspiration
+
+Open Launcher was inspired by the [mini launcher by Air](https://t.me/by_air/63) (in Russian). It starts the game without checking and re-downloading files, so a modified build stays as it is. Thanks to the author for the idea.
+
+Air made a small program that only starts the game, while Open Launcher also downloads, repairs and updates the game and helps with mods.
+
+| | Air 8.0 | Open Launcher 1.3.0 |
+|---|---|---|
+| Starts the game without a forced file check and re-download | yes | yes |
+| Arizona and Rodina | yes | yes |
+| Shortcut to a chosen server, CDN choice | yes | yes |
+| Your own libraries from `preloading_plugins` | `.dll` and `.asi` | `.dll` only |
+| Tells you when a game update is out | yes | yes |
+| Downloads, updates and repairs the game | no, the official launcher does that | yes, updates only the game in its own folder |
+| Mod conflicts and crashes | you sort them out yourself | names the likely cause of a crash |
+| File signed with a certificate | yes | no, Windows may show a warning |
+| Source code | we found no link to it | [open](open-launcher/src), GPL 3.0 |
+
+If you only need to start a ready build quickly, the launcher by Air is enough. The information about it was taken in December 2026 from the version 8.0 instructions and the author's posts about versions [6.0](https://t.me/by_air/20), [7.0](https://t.me/by_air/50) and [8.0](https://t.me/by_air/63). If something is out of date, [let us know](https://github.com/voqamu/OpenLauncher/issues).
+
 ## More
 
 A detailed description of the settings and of everything the program does on your computer is available in Russian: [open-launcher/README.md](open-launcher/README.md).
