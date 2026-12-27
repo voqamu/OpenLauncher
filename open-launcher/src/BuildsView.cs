@@ -42,6 +42,7 @@ namespace OpenLauncher
                 var name = n;
                 Get<Button>(name).Click += (s, e) => { if (Pressed != null) Pressed(name); };
             }
+            Show(new List<BuildRow>(), L.T("Ищу игру..."), true, false); // кнопки оживут, когда лаунчер найдёт игру
         }
 
         private T Get<T>(string name) where T : class { return (T)View.FindName(name); }

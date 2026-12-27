@@ -178,7 +178,8 @@ namespace OpenLauncher
         /// <param name="shared">Файл друга или null.</param>
         private async Task CreateBuildAsync(SharedBuild shared)
         {
-            if (found == null || !CanWork()) return;
+            if (found == null) { Say(L.T("Подождите, ищу игру на дисках.")); return; }
+            if (!CanWork()) return;
             if (checking) { Say(L.T("Подождите, идёт проверка файлов.")); return; }
             var current = project;
             var source = GameFolder;
