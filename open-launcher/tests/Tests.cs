@@ -11,7 +11,7 @@ using OpenLauncher;
 
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
-static class Tests
+static partial class Tests
 {
     static int failed, passed;
 
@@ -35,8 +35,12 @@ static class Tests
             {
                 new Action[] { () => SystemLibraries(dir), // первой: дальше все запуски игры идут уже с этой защитой
                     () => StartAndShortcut(dir), () => Dlls(dir), () => PortableMode(dir), () => StartFromShortcut(dir), () => GameEnds(dir), () => Casing(dir) },
-                new Action[] { Arguments, Servers, Bonuses, () => SettingsFile(dir), () => Files(dir), () => Scripts(dir), () => SetsOfScripts(dir), () => OldAndNewGraphics(dir), () => ModernCorePlugin(dir), () => GameUpdating(dir), () => FullCheckAndReset(dir), () => LauncherUpdate(dir) },
-                new Action[] { () => BigDownload(dir), () => MoonLoaderSetup(dir), () => ScriptLibraries(dir), () => KnownLibraries(dir), () => ProjectModSet(dir), () => ScriptDirectives(dir), Pings, () => OwnArguments(dir), Colors, Questions, OldParticles, CrashKinds, () => CrashReasons(dir), () => WithoutScripts(dir), () => OwnCrashLog(dir) }
+                new Action[] { Arguments, Servers, Bonuses, () => SettingsFile(dir), () => Files(dir), () => Scripts(dir), () => SetsOfScripts(dir), () => OldAndNewGraphics(dir), () => ModernCorePlugin(dir) },
+                new Action[] { () => BigDownload(dir), () => MoonLoaderSetup(dir), () => ScriptLibraries(dir), () => KnownLibraries(dir), () => ProjectModSet(dir), () => ScriptDirectives(dir), Pings, () => OwnArguments(dir), Colors, Questions, OldParticles, CrashKinds, () => CrashReasons(dir), () => WithoutScripts(dir), () => OwnCrashLog(dir) },
+                new Action[] { () => ListOfBuilds(dir), () => CopyOfBuild(dir), ShareRules, () => Sharing(dir), Languages },
+                new Action[] { () => LauncherUpdate(dir) }, // эти три самые долгие, поэтому идут отдельно
+                new Action[] { () => GameUpdating(dir) },
+                new Action[] { () => FullCheckAndReset(dir) }
             };
             var part = Array.IndexOf(argv, "--part");
             foreach (var test in part < 0 ? parts.SelectMany(p => p) : parts[int.Parse(argv[part + 1]) - 1]) test();

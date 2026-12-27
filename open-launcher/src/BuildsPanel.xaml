@@ -1,0 +1,58 @@
+<!-- Раздел «Сборки». Стили и цвета берутся из Theme.xaml, поэтому здесь DynamicResource. Логика в BuildsView.cs -->
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="Transparent">
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+      <TextBlock Text="Сборки" Style="{DynamicResource Heading}" Margin="0,0,0,4"/>
+      <TextBlock Text="Сборка это отдельная папка с игрой: свои моды, скрипты и текстуры. «Играть» запускает выбранную." Style="{DynamicResource Note}"/>
+    </StackPanel>
+
+    <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,-8">
+      <Button x:Name="Create" Content="Создать сборку" Style="{DynamicResource Main}" Margin="0,0,8,8" ToolTip="Копия нынешней игры или чистая игра без модов"/>
+      <Button x:Name="AddFolder" Content="Добавить готовую папку" Margin="0,0,8,8" ToolTip="Если вторая игра уже есть на компьютере"/>
+      <Button x:Name="ShareBuild" Content="Поделиться" Margin="0,0,8,8" ToolTip="Один файл с модами выбранной сборки. Без самой игры и без настроек скриптов"/>
+      <Button x:Name="ImportBuild" Content="Открыть файл друга" Margin="0,0,0,8" ToolTip="Поставить моды из файла .olbuild в новую сборку"/>
+    </WrapPanel>
+
+    <Border Background="{DynamicResource Panel}" CornerRadius="10" Padding="6">
+      <Grid>
+        <TextBlock x:Name="Empty" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <ItemsControl x:Name="Items">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <DockPanel Margin="10,9">
+                  <Grid DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <Button x:Name="Choose" Content="Выбрать" Tag="{Binding}" CommandParameter="select" MinWidth="90" AutomationProperties.Name="{Binding ChooseName}"/>
+                    <TextBlock x:Name="Chosen" Text="Выбрана" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                  </Grid>
+                  <StackPanel>
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="Where" Text="{Binding Where}" ToolTip="{Binding Where}" Foreground="{DynamicResource Muted}" FontSize="13" TextTrimming="CharacterEllipsis" Margin="0,2,0,6"/>
+                    <WrapPanel>
+                      <Button Content="Переименовать" Tag="{Binding}" CommandParameter="rename" FontSize="13" Padding="10,5" Margin="0,0,6,0"/>
+                      <Button x:Name="Open" Content="Открыть папку" Tag="{Binding}" CommandParameter="open" FontSize="13" Padding="10,5" Margin="0,0,6,0"/>
+                      <Button x:Name="Remove" Content="Убрать из списка" Tag="{Binding}" CommandParameter="remove" FontSize="13" Padding="10,5" ToolTip="Файлы игры останутся на месте"/>
+                    </WrapPanel>
+                  </StackPanel>
+                </DockPanel>
+                <DataTemplate.Triggers>
+                  <DataTrigger Binding="{Binding Current}" Value="True">
+                    <Setter TargetName="Choose" Property="Visibility" Value="Hidden"/>
+                    <Setter TargetName="Chosen" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="Remove" Property="Visibility" Value="Collapsed"/>
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding Missing}" Value="True">
+                    <Setter TargetName="Choose" Property="IsEnabled" Value="False"/>
+                    <Setter TargetName="Open" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="Where" Property="Foreground" Value="{DynamicResource Warn}"/>
+                  </DataTrigger>
+                </DataTemplate.Triggers>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </DockPanel>
+</UserControl>

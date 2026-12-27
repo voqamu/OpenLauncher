@@ -26,6 +26,7 @@
         <StackPanel>
           <StackPanel x:Name="Projects" Orientation="Horizontal" Margin="0,0,0,16"/>
           <RadioButton x:Name="NavServers" Style="{DynamicResource Nav}" Content="Серверы" IsChecked="True" Tag="M3 4H21V10H3Z M3 14H21V20H3Z M7 7H7.01 M7 17H7.01"/>
+          <RadioButton x:Name="NavBuilds" Style="{DynamicResource Nav}" Content="Сборки" ToolTip="Несколько игр со своими модами" Tag="M12 3L21 8 12 13 3 8Z M3 12.5L12 17.5 21 12.5 M3 17L12 22 21 17"/>
           <RadioButton x:Name="NavMods" Style="{DynamicResource Nav}" Content="Моды" ToolTip="MoonLoader, скрипты и библиотеки" Tag="M4 4H11V11H4Z M13 13H20V20H13Z M16.5 4V11 M13 7.5H20 M4 13H11V20H4Z"/>
           <RadioButton x:Name="NavGame" Style="{DynamicResource Nav}" Content="Параметры игры" Tag="M4 7H13 M19 7H20 M4 17H5 M11 17H20 M16 4V10 M8 14V20"/>
           <RadioButton x:Name="NavFiles" Style="{DynamicResource Nav}" Content="Файлы игры" Tag="M3 6H10L12 9H21V19H3Z"/>
@@ -153,6 +154,9 @@
           </ListBox>
         </DockPanel>
 
+        <!-- Сборки: содержимое в BuildsPanel.xaml -->
+        <Border x:Name="PageBuilds" Visibility="Collapsed"><Border x:Name="BuildsPlace"/></Border>
+
         <!-- Моды: содержимое в ModsPanel.xaml -->
         <Grid x:Name="PageMods" Visibility="Collapsed">
           <StackPanel>
@@ -266,6 +270,7 @@
           <StackPanel x:Name="Chosen" DockPanel.Dock="Top">
             <TextBlock x:Name="ChosenNumber" FontSize="13"/>
             <TextBlock x:Name="ChosenName" FontSize="30" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,8"/>
+            <TextBlock x:Name="ChosenBuild" FontSize="13" TextTrimming="CharacterEllipsis" Margin="0,-4,0,8" Visibility="Collapsed"/>
             <StackPanel x:Name="ChosenState">
               <ProgressBar Value="{Binding Online, Mode=OneWay}" Maximum="{Binding MaxPlayers, Mode=OneWay}" Height="5" AutomationProperties.Name="Занято на сервере">
                 <ProgressBar.Template>

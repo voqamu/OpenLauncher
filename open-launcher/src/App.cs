@@ -84,10 +84,10 @@ namespace OpenLauncher
         }
     }
 
-    public sealed class MainView
+    public sealed partial class MainView
     {
         private static string NotChecked { get { return L.T("Файлы ещё не проверялись."); } }
-        private static readonly string[] Pages = { "Servers", "Mods", "Game", "Files", "Launcher" };
+        private static readonly string[] Pages = { "Servers", "Builds", "Mods", "Game", "Files", "Launcher" };
 
         public readonly Window Window;
 
@@ -183,6 +183,7 @@ namespace OpenLauncher
             BuildControls();
             WireEvents();
             WireLanguage();
+            WireBuilds();
             ShowNicks();
             ShowFolder(); // пока «Ищу игру...», сам поиск начнётся, когда окно появится
             ShowPlayText();
@@ -684,6 +685,7 @@ namespace OpenLauncher
             ShowModernCore();
             ShowPortable();
             ShowMods();
+            ShowBuilds();
         }
 
         // ---------- Портативный режим ----------
@@ -757,9 +759,12 @@ namespace OpenLauncher
                 InitialDirectory = GameFolder ?? ""
             };
             if (d.ShowDialog(Window) != true) return;
-            settings.GameFolders[project.Id] = Portable.ToSaved(Path.GetDirectoryName(d.FileName), folder);
+            var game = Path.GetDirectoryName(d.FileName);
+            if (!CanWork()) return;
+            KeepBuilds(project, GameFolder, game, null);
+            settings.GameFolders[project.Id] = Portable.ToSaved(game, folder);
             Save();
-            FindFolder(true);
+            var ignored = BuildChangedAsync();
         }
 
         /// <summary>Сверяет файлы с официальным списком. При запуске лаунчера вызывается сама, если это не выключено.</summary>
@@ -768,6 +773,7 @@ namespace OpenLauncher
             var current = project;
             var game = GameFolder;
             if (checking || switching || game == null) return;
+            Func<bool> same = () => current == project && game == GameFolder; // пока шла проверка, могли выбрать другой проект или сборку
             checking = true;
             checkFiles.IsEnabled = false;
             updateBar.Visibility = Visibility.Collapsed;
@@ -787,23 +793,24 @@ namespace OpenLauncher
                     FileList.Save(json, FileList.SavedPath(folder, current)); // пригодится для смены графики без интернета
                     return report;
                 });
-                if (current == project && plan != null) ShowPlan(plan, manual);
-                else if (current == project) ShowReport(r, manual);
+                if (same() && plan != null) ShowPlan(plan, manual);
+                else if (same()) ShowReport(r, manual);
                 // Если графику успели сменить во время сверки, результат уже устарел.
-                if (current == project && !switching && changes == graphicsChanges && installed != null) ShowGraphics(installed == Graphics.New);
+                if (same() && !switching && changes == graphicsChanges && installed != null) ShowGraphics(installed == Graphics.New);
             }
             catch (Exception e)
             {
-                if (current == project) filesState.Text = L.T("Проверить файлы не удалось: ") + e.GetBaseException().Message;
+                if (same()) filesState.Text = L.T("Проверить файлы не удалось: ") + e.GetBaseException().Message;
             }
             finally
             {
                 checking = false;
                 checkFiles.IsEnabled = GameFolder != null;
             }
-            // Пока шла проверка, выбрали другой проект: проверяем и его.
-            if (current == project || !settings.CheckUpdates) return;
+            // Пока шла проверка, выбрали другую игру: проверяем и её.
+            if (same() || !settings.CheckUpdates) return;
             await FolderReadyAsync();
+            if (GameFolder == null) return;
             await CheckFilesAsync(false);
         }
 
@@ -833,8 +840,8 @@ namespace OpenLauncher
         private UpdatePlan PlanUpdate(Project current, string game, string json, string graphics, FullCheck full = null)
         {
             var tag = graphics ?? (settings.IsOn(GameOption.All.First(o => o.Flag == Graphics.Flag)) ? Graphics.New : Graphics.Old);
-            var path = GameUpdate.InstalledPath(folder, current);
-            // В installed-*.json записаны файлы только той игры, что лежит рядом с лаунчером. Новая установка идёт туда же.
+            var path = GameUpdate.InstalledPath(folder, current, game);
+            // В installed-*.json записаны файлы только тех игр, что лежат рядом с лаунчером. Новая установка идёт туда же.
             var own = Portable.IsBeside(game, folder);
             var known = own ? GameUpdate.LoadInstalled(path) : new Dictionary<string, string>();
             var plan = GameUpdate.Check(GameUpdate.Parse(json, tag), game, known, full);
@@ -845,7 +852,7 @@ namespace OpenLauncher
         /// <summary>Возвращает на место файлы, если прошлую установку прервали, например выключили компьютер.</summary>
         private void Recover(Project current, string game, string json, string graphics, string backup)
         {
-            var known = Portable.IsBeside(game, folder) ? GameUpdate.LoadInstalled(GameUpdate.InstalledPath(folder, current)) : new Dictionary<string, string>();
+            var known = Portable.IsBeside(game, folder) ? GameUpdate.LoadInstalled(GameUpdate.InstalledPath(folder, current, game)) : new Dictionary<string, string>();
             GameUpdate.Recover(GameUpdate.Parse(json, graphics ?? Graphics.Old), game, backup, known);
         }
 
@@ -880,7 +887,7 @@ namespace OpenLauncher
         private void Install(Project current, string game, Action<Dictionary<string, string>> install)
         {
             var own = Portable.IsBeside(game, folder);
-            var path = GameUpdate.InstalledPath(folder, current);
+            var path = GameUpdate.InstalledPath(folder, current, game);
             var known = own ? GameUpdate.LoadInstalled(path) : new Dictionary<string, string>();
             install(known);
             if (own) GameUpdate.SaveInstalled(path, known);
@@ -1131,6 +1138,7 @@ namespace OpenLauncher
                     GameUpdate.SaveInstalled(known, installed);
                 });
                 done = true;
+                KeepBuilds(current, other, target, null);
                 settings.GameFolders[current.Id] = Portable.ToSaved(target, folder);
                 Save();
                 var note = "";
@@ -1342,6 +1350,7 @@ namespace OpenLauncher
             graphicsBox.IsEnabled = play.IsEnabled = modernBox.IsEnabled = !on;
             checkFiles.IsEnabled = !on && GameFolder != null;
             ShowUpdateButtons();
+            ShowBuilds();
             if (on) return;
             if (found != null && found.Game != null) found.ModernCore = FolderState.HasModernCore(found.Game); // только что меняли файлы
             ShowModernCore();

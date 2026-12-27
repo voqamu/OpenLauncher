@@ -242,6 +242,17 @@ namespace OpenLauncher
             return Path.Combine(launcher, "installed-" + project.Id + ".json");
         }
 
+        /// <summary>У каждой сборки в папке builds своя запись: версии файлов у них могут отличаться.</summary>
+        public static string InstalledPath(string launcher, Project project, string game)
+        {
+            var folder = Path.GetFullPath(game).TrimEnd('\\');
+            var own = Path.GetFullPath(Path.Combine(launcher, Builds.FolderName));
+            if (!own.Equals(Path.GetDirectoryName(folder), StringComparison.OrdinalIgnoreCase)) return InstalledPath(launcher, project);
+            var name = Path.GetFileName(folder);
+            if (name.EndsWith(Builds.Unfinished, StringComparison.Ordinal)) name = name.Substring(0, name.Length - Builds.Unfinished.Length);
+            return Path.Combine(launcher, "installed-" + name + ".json");
+        }
+
         public static Dictionary<string, string> LoadInstalled(string path)
         {
             try

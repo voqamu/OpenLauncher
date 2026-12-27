@@ -1,0 +1,43 @@
+<!-- «Поделиться сборкой»: что попадёт в файл. Логика в BuildsView.cs -->
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Поделиться сборкой" Width="600" Height="620" MinWidth="480" MinHeight="420"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True">
+  <DockPanel Margin="16">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+      <TextBlock x:Name="Heading" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap"/>
+      <TextBlock Text="В файл попадёт только отмеченное. Саму игру друг скачает с официального сервера." Style="{DynamicResource Note}" Margin="0,6,0,0"/>
+      <TextBlock x:Name="Skipped" Style="{DynamicResource Note}" Margin="0,4,0,0"/>
+    </StackPanel>
+
+    <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+      <TextBlock x:Name="Total" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+        <Button x:Name="Cancel" Content="Отмена" IsCancel="True"/>
+        <Button x:Name="Save" Content="Сохранить файл" Margin="8,0,0,0" IsDefault="True" Style="{DynamicResource Main}"/>
+      </StackPanel>
+    </StackPanel>
+
+    <Border Background="{DynamicResource Panel}" CornerRadius="10" Padding="6">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <ItemsControl x:Name="Items">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <CheckBox IsChecked="{Binding Chosen, Mode=TwoWay}" Margin="10,6" AutomationProperties.Name="{Binding Title}">
+                <StackPanel>
+                  <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/>
+                  <TextBlock Text="{Binding Details}" Foreground="{DynamicResource Muted}" FontSize="13"/>
+                  <TextBlock x:Name="Warning" Text="{Binding Warning}" Foreground="{DynamicResource Warn}" FontSize="13" TextWrapping="Wrap"/>
+                </StackPanel>
+              </CheckBox>
+              <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Warning}" Value=""><Setter TargetName="Warning" Property="Visibility" Value="Collapsed"/></DataTrigger>
+              </DataTemplate.Triggers>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Border>
+  </DockPanel>
+</Window>
