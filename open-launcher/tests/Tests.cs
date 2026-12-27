@@ -541,6 +541,7 @@ static class Tests
             served_sig = bad;
             Check("подпись: отклонена " + bad.Substring(0, Math.Min(bad.Length, 12)).Trim(), Error(() => SelfUpdate.DownloadAsync(source, r, exe).GetAwaiter().GetResult()).Contains("подпись новой версии не подошла") && untouched(), files());
         }
+        Check("подпись: в лаунчер вписан ключ, проверочный к нему не подходит", ReleaseSource.GitHub.Keys.Length > 0 && ReleaseSource.GitHub.Keys.All(k => Convert.FromBase64String(k).Length == 384) && !SelfUpdate.Signed(body, signature, ReleaseSource.GitHub.Keys));
         served_sig = signature; source.Keys = new string[0];
         Check("подпись: без ключей не ставится ничего", refuses() && untouched(), files());
         source.Keys = new[] { foreign };

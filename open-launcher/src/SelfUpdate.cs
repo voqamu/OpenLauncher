@@ -42,6 +42,7 @@ namespace OpenLauncher
             // Открытый ключ печатает new-key.cmd. Он не секретный: им можно только проверить подпись, а не поставить её.
             Keys = new string[]
             {
+                "wYSEFW0/cbDSXUef7OXmQYXNt+8BbaTC5RTzfzGcSdAUDR9crQ2W9oSL9bSyw2xz47HD2Gu3W1n5bIjv8X+otqEuY65Z5uZEQ5alRFEtnoKbS6ucCg/HFo+iq9bZ7ZF7yCNQtvqEeR8Ss8Ni9S8yd4ZrhmQ3ow4iho0qwcnK8FPubAdfRn9weyuRS4u8qbQtvzZB/F/QU1ieNINOxh307OjnKs/KyppHS3o4HQZCtbMDVU3ihqggQinMcPYYvedouTXCvK7kJIFXyC/58nMmEcIyFawIbPhbB7e0vVQmOFISP4ApZu04EDr6GcX4j/MHf3lfhRDXbXqldmwPV38BPo7fU1ZJiBUBXeeuwAo1k7I3PYg4VUb4mTC/42UqSy1UA+YY3FbwdMsM4D3B3hp89MWsVeFpyT5nllzInsJ50pAaKmQ8smGuojuTGRIGpoi97Nz4yJBlGvN3llsaiSQaM1LxlQrxUcpWhHaW1YEII0Q23AQFsFMHflIR9dNqK4wd"
             },
             // Сами файлы GitHub отдаёт с адресов на githubusercontent.com.
             Allowed = u => u.Scheme == "https" && u.IsDefaultPort &&

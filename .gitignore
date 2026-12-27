@@ -25,6 +25,7 @@
 *.exe
 *.exe.new
 *.exe.old
+*.exe.sig
 *.dll
 *.pdb
 *.asi
