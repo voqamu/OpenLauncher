@@ -26,7 +26,7 @@ namespace OpenLauncher
         public static Rgb Parse(string text)
         {
             Rgb c;
-            if (!TryParse(text, out c)) throw new FormatException("не цвет: " + text);
+            if (!TryParse(text, out c)) throw new FormatException(L.T("не цвет: ") + text);
             return c;
         }
 
@@ -88,13 +88,13 @@ namespace OpenLauncher
     {
         public const string Sky = "sky", Server = "server", Load = "load", Own = "own";
         public static readonly string[] All = { Sky, Server, Load, Own };
-        public static readonly string[] Titles = { "Небо", "Сервер", "Загрузка", "Свой цвет" };
+        public static readonly string[] Titles = { /*ru*/"Небо", /*ru*/"Сервер", /*ru*/"Загрузка", /*ru*/"Свой цвет" };
         public static readonly string[] Hints =
         {
-            "Панель запуска показывает небо по часам компьютера, цвет окна идёт следом",
-            "У каждого сервера свой цвет",
-            "Панель заполняется, как бак: чем больше игроков, тем выше уровень и горячее цвет",
-            "Один из пяти цветов ниже"
+            /*ru*/"Панель запуска показывает небо по часам компьютера, цвет окна идёт следом",
+            /*ru*/"У каждого сервера свой цвет",
+            /*ru*/"Панель заполняется, как бак: чем больше игроков, тем выше уровень и горячее цвет",
+            /*ru*/"Один из пяти цветов ниже"
         };
         public static readonly string[] Accents = { "#FF8A3D", "#4CC38A", "#5AA9FF", "#C58BFF", "#FF7A9A" };
 
@@ -206,17 +206,18 @@ namespace OpenLauncher
     public sealed class Question
     {
         public string Title, Text, Yes, No;
+        private static readonly string[] NotVerbs = { "Does", "Have", "This", "What", "Really", "Everything" };
 
         /// <summary>«Починить игру Arizona? ...» превращается в заголовок и кнопку «Починить». Если глагола нет, кнопки «Да» и «Нет».</summary>
         public static Question Parse(string text)
         {
-            var q = new Question { Title = "", Text = text.Trim(), Yes = "Да", No = "Нет" };
+            var q = new Question { Title = "", Text = text.Trim(), Yes = L.T("Да"), No = L.T("Нет") };
             var mark = q.Text.IndexOf('?');
             if (mark < 0) return q;
             var start = q.Text.LastIndexOfAny(new[] { '.', '\n' }, mark) + 1;
             var asked = q.Text.Substring(start, mark - start).Trim();
             var verb = asked.Split(' ')[0];
-            if (verb.Length > 3 && char.IsUpper(verb[0]) && verb.EndsWith("ть")) { q.Yes = verb; q.No = "Отмена"; }
+            if (verb.Length > 3 && char.IsUpper(verb[0]) && (L.IsEnglish ? !NotVerbs.Contains(verb) : verb.EndsWith(/*ru*/"ть"))) { q.Yes = verb; q.No = L.T("Отмена"); }
             if (start > 0 || asked.Length > 90) return q; // вопрос в середине текста, отрывать его нельзя
             q.Title = q.Text.Substring(0, mark + 1);
             q.Text = q.Text.Substring(mark + 1).Trim();

@@ -69,7 +69,7 @@ namespace OpenLauncher
         private static readonly string[] ModFiles = { "MoonLoader.asi", "lua51.dll" };
         private static readonly string[] Programs = { ".asi", ".dll", ".exe", ".sf", ".cleo", ".cs", ".lua", ".luac" };
         private static readonly string[] Pictures = { ".png", ".jpg", ".jpeg", ".bmp", ".webp", ".gif", ".mp4", ".avi", ".mkv" };
-        private static readonly string[] OwnNames = { "screen", "скрин", "chatlog", "chat_log", "chat-log", "чатлог", "чат-лог", "gta san andreas user files" };
+        private static readonly string[] OwnNames = { "screen", /*ru*/"скрин", "chatlog", "chat_log", "chat-log", /*ru*/"чатлог", /*ru*/"чат-лог", "gta san andreas user files" };
 
         // ---------- Что нашлось ----------
 
@@ -78,15 +78,15 @@ namespace OpenLauncher
         public static string WhyNot(string game, List<GameFile> files)
         {
             var root = Full(game);
-            if (root.Equals(Path.GetPathRoot(root), StringComparison.OrdinalIgnoreCase)) return "игра лежит прямо в корне диска, рядом могут быть чужие файлы";
-            if (IsLink(root)) return "папка с игрой это ссылка на другую папку. Укажите настоящую кнопкой «Выбрать»";
+            if (root.Equals(Path.GetPathRoot(root), StringComparison.OrdinalIgnoreCase)) return L.T("игра лежит прямо в корне диска, рядом могут быть чужие файлы");
+            if (IsLink(root)) return L.T("папка с игрой это ссылка на другую папку. Укажите настоящую кнопкой «Выбрать»");
             // Если gta_sa.exe лежит, например, на рабочем столе, лишним оказалось бы всё, что лежит рядом.
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             var common = new[] { Environment.SpecialFolder.Desktop, Environment.SpecialFolder.MyDocuments, Environment.SpecialFolder.MyPictures, Environment.SpecialFolder.Windows,
                 Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }.Select(Environment.GetFolderPath).Concat(new[] { home, home.Length == 0 ? "" : Path.Combine(home, "Downloads") });
-            if (common.Any(c => c.Length > 0 && (Full(c) + "\\").StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase))) return "игра лежит в общей папке, рядом могут быть чужие файлы";
-            if (!files.Any(f => f.Target.Equals(Launch.GameExe, StringComparison.OrdinalIgnoreCase))) return "в официальном списке нет " + Launch.GameExe;
-            if (files.Count(f => File.Exists(Path.Combine(root, f.Target))) * 2 < files.Count) return "в папке нет большей части файлов игры. Сначала нажмите «Починить игру»";
+            if (common.Any(c => c.Length > 0 && (Full(c) + "\\").StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase))) return L.T("игра лежит в общей папке, рядом могут быть чужие файлы");
+            if (!files.Any(f => f.Target.Equals(Launch.GameExe, StringComparison.OrdinalIgnoreCase))) return L.T("в официальном списке нет ") + Launch.GameExe;
+            if (files.Count(f => File.Exists(Path.Combine(root, f.Target))) * 2 < files.Count) return L.T("в папке нет большей части файлов игры. Сначала нажмите «Починить игру»");
             return null;
         }
 
@@ -156,10 +156,10 @@ namespace OpenLauncher
             var files = plan.Files(settings);
             var remove = plan.Remove(settings);
             var bad = files.Unique.FirstOrDefault(f => !GameUpdate.IsStaged(stage, f));
-            if (bad != null) throw new IOException("не скачан файл " + bad.Target);
+            if (bad != null) throw new IOException(L.T("не скачан файл ") + bad.Target);
             CheckLinks(game, remove.Select(e => e.Target).Concat(files.Download.Select(f => f.Target)));
-            if (Directory.Exists(backup)) throw new IOException("папка " + backup + " уже есть");
-            if (remove.Any(e => Path.Combine(backup, e.Target).Length >= 260)) throw new IOException("путь к лаунчеру слишком длинный для резервной копии, перенесите его ближе к корню диска");
+            if (Directory.Exists(backup)) throw new IOException(L.T("папка ") + backup + L.T(" уже есть"));
+            if (remove.Any(e => Path.Combine(backup, e.Target).Length >= 260)) throw new IOException(L.T("путь к лаунчеру слишком длинный для резервной копии, перенесите его ближе к корню диска"));
 
             var moved = new List<ExtraFile>();
             try
@@ -177,7 +177,7 @@ namespace OpenLauncher
             }
             catch (Exception e)
             {
-                if (!PutBack(moved, game, backup)) throw new IOException(e.Message.TrimEnd('.') + ". Часть файлов вернуть не удалось, они лежат в папке " + backup, e);
+                if (!PutBack(moved, game, backup)) throw new IOException(e.Message.TrimEnd('.') + L.T(". Часть файлов вернуть не удалось, они лежат в папке ") + backup, e);
                 throw;
             }
             foreach (var folder in moved.Select(e => Path.GetDirectoryName(e.Target)).Distinct(StringComparer.OrdinalIgnoreCase)) RemoveEmpty(game, folder);
@@ -223,7 +223,7 @@ namespace OpenLauncher
                 for (var folder = Path.GetDirectoryName(target); !string.IsNullOrEmpty(folder) && seen.Add(folder); folder = Path.GetDirectoryName(folder))
                 {
                     var path = Path.Combine(game, folder);
-                    if (Directory.Exists(path) && IsLink(path)) throw new IOException("папка " + folder + " в игре это ссылка в другое место, такие файлы лаунчер не меняет");
+                    if (Directory.Exists(path) && IsLink(path)) throw new IOException(L.T("папка ") + folder + L.T(" в игре это ссылка в другое место, такие файлы лаунчер не меняет"));
                 }
         }
 

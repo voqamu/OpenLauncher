@@ -19,6 +19,10 @@
     <Border Background="{DynamicResource Rail}" Padding="12,14">
       <DockPanel>
         <TextBlock x:Name="LauncherVersion" DockPanel.Dock="Bottom" Style="{DynamicResource Note}" Margin="10,0,0,0"/>
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,0,0,10">
+          <RadioButton x:Name="Russian" GroupName="language" Content="Русский" FontSize="13" Margin="0,0,4,0"/>
+          <RadioButton x:Name="English" GroupName="language" Content="English" FontSize="13" Margin="0"/>
+        </StackPanel>
         <StackPanel>
           <StackPanel x:Name="Projects" Orientation="Horizontal" Margin="0,0,0,16"/>
           <RadioButton x:Name="NavServers" Style="{DynamicResource Nav}" Content="Серверы" IsChecked="True" Tag="M3 4H21V10H3Z M3 14H21V20H3Z M7 7H7.01 M7 17H7.01"/>

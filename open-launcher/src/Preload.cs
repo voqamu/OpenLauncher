@@ -56,9 +56,9 @@ namespace OpenLauncher
         /// <returns>Запущенная игра или null, если следить за ней не удалось.</returns>
         public static GameProcess Start(string gameFolder, string arguments, IList<string> dlls, IDictionary<string, string> environment = null)
         {
-            if (IntPtr.Size != 4) throw new InvalidOperationException("лаунчер должен быть собран 32-битным (см. build.cmd)");
+            if (IntPtr.Size != 4) throw new InvalidOperationException(L.T("лаунчер должен быть собран 32-битным (см. build.cmd)"));
             var wrong = dlls.FirstOrDefault(d => !Is32BitDll(d));
-            if (wrong != null) throw new InvalidOperationException(Path.GetFileName(wrong) + " не 32-битная DLL. Уберите её из " + FolderName);
+            if (wrong != null) throw new InvalidOperationException(Path.GetFileName(wrong) + L.T(" не 32-битная DLL. Уберите её из ") + FolderName);
 
             var exe = Path.Combine(gameFolder, Launch.GameExe);
             var startup = new StartupInfo();
@@ -76,7 +76,7 @@ namespace OpenLauncher
             finally { Marshal.FreeHGlobal(variables); }
             if (!started)
             {
-                if (error == 740) throw new InvalidOperationException("игра требует прав администратора, с ними загрузка DLL не работает. Выключите её или снимите права в свойствах " + Launch.GameExe);
+                if (error == 740) throw new InvalidOperationException(L.T("игра требует прав администратора, с ними загрузка DLL не работает. Выключите её или снимите права в свойствах ") + Launch.GameExe);
                 throw new Win32Exception(error);
             }
             try
@@ -122,10 +122,10 @@ namespace OpenLauncher
             if (thread == IntPtr.Zero) throw new Win32Exception();
             try
             {
-                if (WaitForSingleObject(thread, TimeoutMs) != 0) throw new InvalidOperationException(Path.GetFileName(dll) + " не загрузилась за " + TimeoutMs / 1000 + " секунд");
+                if (WaitForSingleObject(thread, TimeoutMs) != 0) throw new InvalidOperationException(Path.GetFileName(dll) + L.T(" не загрузилась за ") + TimeoutMs / 1000 + L.T(" секунд"));
                 uint module;
                 if (!GetExitCodeThread(thread, out module)) throw new Win32Exception();
-                if (module == 0) throw new InvalidOperationException(Path.GetFileName(dll) + " не загрузилась. Возможно, файл повреждён или ему не хватает других DLL");
+                if (module == 0) throw new InvalidOperationException(Path.GetFileName(dll) + L.T(" не загрузилась. Возможно, файл повреждён или ему не хватает других DLL"));
             }
             finally { CloseHandle(thread); }
             VirtualFreeEx(process, memory, UIntPtr.Zero, Release);

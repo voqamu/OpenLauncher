@@ -83,12 +83,12 @@ namespace OpenLauncher
             marks.Enqueue(new KeyValuePair<double, long>(now, done));
             while (now - marks.Peek().Key > 10) marks.Dequeue();
             var first = marks.Peek();
-            var text = Megabytes(done) + " из " + Megabytes(size) + " МБ";
+            var text = Megabytes(done) + L.T(" из ") + Megabytes(size) + L.T(" МБ");
             if (now - first.Key < 3 || done >= size) return text;
             var speed = (done - first.Value) / (now - first.Key); // байт в секунду
-            if (speed < 1000) return text + ", жду ответа сервера";
+            if (speed < 1000) return text + L.T(", жду ответа сервера");
             var minutes = (long)Math.Ceiling((size - done) / speed / 60);
-            return text + ", " + (speed * 8 / 1000000).ToString("0.#") + " Мбит/с, осталось " + (minutes < 60 ? minutes + " мин" : minutes / 60 + " ч " + minutes % 60 + " мин");
+            return text + ", " + (speed * 8 / 1000000).ToString("0.#") + L.T(" Мбит/с, осталось ") + (minutes < 60 ? minutes + L.T(" мин") : minutes / 60 + L.T(" ч ") + minutes % 60 + L.T(" мин"));
         }
 
         private static long Megabytes(long bytes) { return (bytes + 999999) / 1000000; }
@@ -107,7 +107,7 @@ namespace OpenLauncher
         {
             var root = Json.Parse(manifestJson);
             object data;
-            if (root == null || !root.TryGetValue("data", out data) || !(data is object[])) throw new FormatException("Список файлов в неизвестном формате");
+            if (root == null || !root.TryGetValue("data", out data) || !(data is object[])) throw new FormatException(L.T("Список файлов в неизвестном формате"));
             var files = new List<GameFile>();
             Walk((object[])data, "", tag, files);
             return files;
@@ -149,7 +149,7 @@ namespace OpenLauncher
         {
             var root = Json.Parse(manifestJson);
             object data;
-            if (root == null || !root.TryGetValue("data", out data) || !(data is object[])) throw new FormatException("Список файлов в неизвестном формате");
+            if (root == null || !root.TryGetValue("data", out data) || !(data is object[])) throw new FormatException(L.T("Список файлов в неизвестном формате"));
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             AddNames((object[])data, "", names);
             return names;
@@ -332,7 +332,7 @@ namespace OpenLauncher
                     if (FileCheck.Md5(part).Equals(f.Hash, StringComparison.OrdinalIgnoreCase)) break;
                     File.Delete(part);
                     spoiled++;
-                    throw new IOException(f.Target + " скачался с ошибкой, контрольная сумма не совпала");
+                    throw new IOException(f.Target + L.T(" скачался с ошибкой, контрольная сумма не совпала"));
                 }
                 catch (Exception e)
                 {
@@ -366,7 +366,7 @@ namespace OpenLauncher
         public static void Install(UpdatePlan plan, string game, string stage, string backup, Dictionary<string, string> installed)
         {
             var bad = plan.Unique.FirstOrDefault(f => !IsStaged(stage, f));
-            if (bad != null) throw new IOException("не скачан файл " + bad.Target);
+            if (bad != null) throw new IOException(L.T("не скачан файл ") + bad.Target);
 
             var done = new List<GameFile>();
             var moved = new List<GameFile>();

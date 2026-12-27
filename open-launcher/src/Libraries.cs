@@ -196,7 +196,7 @@ namespace OpenLauncher
             if (!path.Split('\\').All(FileCheck.IsSafeName)) return null; // полный или необычный путь: лучше промолчать
             var places = new[] { scripts, Path.GetDirectoryName(scripts) }.SelectMany(r => new[] { "", ".lua", ".luac" }.Select(e => Path.Combine(r, path + e))).ToList();
             if (places.Any(File.Exists)) return null;
-            return places.Any(p => File.Exists(p + Mods.Disabled)) ? name + " (выключен)" : name;
+            return places.Any(p => File.Exists(p + Mods.Disabled)) ? name + L.T(" (выключен)") : name;
         }
 
         /// <summary>Программы из script_dependencies, которые можно узнать по файлу в папке игры.</summary>
@@ -234,7 +234,7 @@ namespace OpenLauncher
                     if (Directory.Exists(path)) source.ReadFolder(Path.GetFullPath(path).TrimEnd('\\'));
                     else if (Path.GetExtension(path).Equals(".zip", StringComparison.OrdinalIgnoreCase)) source.ReadZip(path);
                     else if (Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)) source.Add(Path.GetFileName(path), new FileInfo(path).Length, to => File.Copy(path, to));
-                    else throw new ArgumentException("подходят папка, архив .zip и файлы .lua, .luac, .dll. Архивы .rar и .7z сначала распакуйте");
+                    else throw new ArgumentException(L.T("подходят папка, архив .zip и файлы .lua, .luac, .dll. Архивы .rar и .7z сначала распакуйте"));
                     return source;
                 }
                 catch
@@ -249,7 +249,7 @@ namespace OpenLauncher
             private void Add(string name, long size, Action<string> write)
             {
                 total += size;
-                if (copy.Count >= MostFiles || total > MostBytes) throw new ArgumentException("слишком большая для библиотеки, выберите саму папку библиотеки");
+                if (copy.Count >= MostFiles || total > MostBytes) throw new ArgumentException(L.T("слишком большая для библиотеки, выберите саму папку библиотеки"));
                 if (copy.ContainsKey(name)) return;
                 Files.Add(name);
                 copy[name] = write;
@@ -258,7 +258,7 @@ namespace OpenLauncher
             private void ReadFolder(string folder)
             {
                 var name = Path.GetFileName(folder);
-                if (name.Length == 0) throw new ArgumentException("это целый диск, выберите папку библиотеки");
+                if (name.Length == 0) throw new ArgumentException(L.T("это целый диск, выберите папку библиотеки"));
                 foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
                 {
                     var file = f;

@@ -106,9 +106,9 @@ namespace OpenLauncher
         // Готовые подписи для списка в окне.
         public string Star { get { return Favorite ? "★" : "☆"; } }
         public string OnlineText { get { return Online + " / " + MaxPlayers; } }
-        public string QueueText { get { return Queue > 0 ? "очередь " + Queue : ""; } }
+        public string QueueText { get { return Queue > 0 ? L.T("очередь ") + Queue : ""; } }
 
-        public string BonusText { get { return Experience > 1 ? "x" + Experience.ToString("0.##", CultureInfo.InvariantCulture) + " опыт" : ""; } }
+        public string BonusText { get { return Experience > 1 ? "x" + Experience.ToString("0.##", CultureInfo.InvariantCulture) + L.T(" опыт") : ""; } }
 
         /// <summary>Кисть полоски онлайна, её выбирает окно.</summary>
         public object BarFill { get; private set; }
@@ -122,8 +122,8 @@ namespace OpenLauncher
         public event PropertyChangedEventHandler PropertyChanged;
         private long? ping;
         private bool pingKnown;
-        public string PingText { get { return !pingKnown ? "" : ping == null ? "—" : ping + " мс"; } }
-        public string PingHint { get { return !pingKnown ? "Пинг измеряется" : ping == null ? "Сервер не ответил на ping" : "Пинг до сервера"; } }
+        public string PingText { get { return !pingKnown ? "" : ping == null ? "—" : ping + L.T(" мс"); } }
+        public string PingHint { get { return !pingKnown ? L.T("Пинг измеряется") : ping == null ? L.T("Сервер не ответил на ping") : L.T("Пинг до сервера"); } }
 
         public void SetPing(long? ms)
         {
@@ -151,31 +151,32 @@ namespace OpenLauncher
     public sealed class GameOption
     {
         public string Flag { get; private set; }
-        public string Title { get; private set; }
-        public string Hint { get; private set; }
+        private readonly string title, hint;
+        public string Title { get { return L.T(title); } }
+        public string Hint { get { return L.T(hint); } }
         public bool Default { get; private set; }
 
         private GameOption(string flag, string title, string hint, bool def)
         {
-            Flag = flag; Title = title; Hint = hint; Default = def;
+            Flag = flag; this.title = title; this.hint = hint; Default = def;
         }
 
         public static readonly GameOption[] All =
         {
-            new GameOption("-widescreen", "Широкий экран", "Правильные пропорции на широких мониторах", true),
-            new GameOption("-modern_scale", "Современный масштаб", "Новый режим масштабирования окна игры", true),
-            new GameOption("-x", "Автовход", "Автоматический вход в аккаунт, если он настроен в игре", false),
-            new GameOption("-auth_cef_enable", "Новая авторизация", "Новое окно входа на сервер", false),
-            new GameOption("-trees_new", "Новая графика", "Деревья и оружие из Arizona Future. Выключено: старые модели.\nФайлы скачиваются с сервера Arizona один раз, до 54 МБ", false),
-            new GameOption("-enable_grass", "Трава", "Включает траву, нагружает видеокарту", false),
-            new GameOption("-allow_hdr", "HDR", "Для мониторов с поддержкой HDR", false),
-            new GameOption("-ldo", "Предзагрузка", "Загружает ресурсы заранее, нужно больше памяти", false),
-            new GameOption("-t", "Слабый ПК", "Облегчённый режим для слабых компьютеров", false),
-            new GameOption("-16bpp", "Низкое качество цвета", "16-битный цвет для старых видеокарт", false),
-            new GameOption("-old_window", "Старое окно", "Прежний режим окна игры", false),
-            new GameOption("-offcef", "Отключить CEF", "Выключает браузерный интерфейс. Часть меню сервера может не работать", false),
-            new GameOption("-show_dialog_ids", "ID диалогов", "Показывает номера диалогов, полезно авторам скриптов", false),
-            new GameOption("-use_d3dx9_43", "D3DX9 43 вместо 25", "Более новая библиотека DirectX 9", false)
+            new GameOption("-widescreen", /*ru*/"Широкий экран", /*ru*/"Правильные пропорции на широких мониторах", true),
+            new GameOption("-modern_scale", /*ru*/"Современный масштаб", /*ru*/"Новый режим масштабирования окна игры", true),
+            new GameOption("-x", /*ru*/"Автовход", /*ru*/"Автоматический вход в аккаунт, если он настроен в игре", false),
+            new GameOption("-auth_cef_enable", /*ru*/"Новая авторизация", /*ru*/"Новое окно входа на сервер", false),
+            new GameOption("-trees_new", /*ru*/"Новая графика", /*ru*/"Деревья и оружие из Arizona Future. Выключено: старые модели.\nФайлы скачиваются с сервера Arizona один раз, до 54 МБ", false),
+            new GameOption("-enable_grass", /*ru*/"Трава", /*ru*/"Включает траву, нагружает видеокарту", false),
+            new GameOption("-allow_hdr", "HDR", /*ru*/"Для мониторов с поддержкой HDR", false),
+            new GameOption("-ldo", /*ru*/"Предзагрузка", /*ru*/"Загружает ресурсы заранее, нужно больше памяти", false),
+            new GameOption("-t", /*ru*/"Слабый ПК", /*ru*/"Облегчённый режим для слабых компьютеров", false),
+            new GameOption("-16bpp", /*ru*/"Низкое качество цвета", /*ru*/"16-битный цвет для старых видеокарт", false),
+            new GameOption("-old_window", /*ru*/"Старое окно", /*ru*/"Прежний режим окна игры", false),
+            new GameOption("-offcef", /*ru*/"Отключить CEF", /*ru*/"Выключает браузерный интерфейс. Часть меню сервера может не работать", false),
+            new GameOption("-show_dialog_ids", /*ru*/"ID диалогов", /*ru*/"Показывает номера диалогов, полезно авторам скриптов", false),
+            new GameOption("-use_d3dx9_43", /*ru*/"D3DX9 43 вместо 25", /*ru*/"Более новая библиотека DirectX 9", false)
         };
     }
 
@@ -195,9 +196,9 @@ namespace OpenLauncher
 
         private static readonly Dictionary<string, string> Risky = new Dictionary<string, string>
         {
-            { "-remote-debugging-port", "открывает интерфейсы игры другим программам на этом компьютере" },
-            { "-cef_local_browser_url", "подменяет адрес интерфейсов игры, где вводят и пароль" },
-            { "-test_crash", "роняет игру по F12" }
+            { "-remote-debugging-port", /*ru*/"открывает интерфейсы игры другим программам на этом компьютере" },
+            { "-cef_local_browser_url", /*ru*/"подменяет адрес интерфейсов игры, где вводят и пароль" },
+            { "-test_crash", /*ru*/"роняет игру по F12" }
         };
 
         public static string[] Split(string text)
@@ -208,25 +209,25 @@ namespace OpenLauncher
         /// <summary>Что не так с записью. null, если всё в порядке.</summary>
         public static string Error(string text)
         {
-            if ((text ?? "").Length > MaxLength) return "слишком длинно, не больше " + MaxLength + " знаков";
+            if ((text ?? "").Length > MaxLength) return L.T("слишком длинно, не больше ") + MaxLength + L.T(" знаков");
             var seen = new HashSet<string>();
             var afterName = false;
             foreach (var part in Split(text))
             {
                 if (!part.StartsWith("-"))
                 {
-                    if (!afterName) return "«" + part + "»: параметр начинается с дефиса, а значение пишется сразу после него";
-                    if (!Value.IsMatch(part)) return "«" + part + "»: в значении можно только латинские буквы, цифры и знаки . , : / _ -";
+                    if (!afterName) return "«" + part + L.T("»: параметр начинается с дефиса, а значение пишется сразу после него");
+                    if (!Value.IsMatch(part)) return "«" + part + L.T("»: в значении можно только латинские буквы, цифры и знаки . , : / _ -");
                     afterName = false;
                     continue;
                 }
-                if (!Name.IsMatch(part)) return "«" + part + "»: можно только латинские буквы, цифры, дефис и _, значение пишется после = или пробела";
+                if (!Name.IsMatch(part)) return "«" + part + L.T("»: можно только латинские буквы, цифры, дефис и _, значение пишется после = или пробела");
                 var name = Key(part);
-                if (name == "-z") return "пароль здесь хранился бы открытым текстом, поэтому -z не принимается";
-                if (Own.Contains(name)) return part + " лаунчер задаёт сам";
+                if (name == "-z") return L.T("пароль здесь хранился бы открытым текстом, поэтому -z не принимается");
+                if (Own.Contains(name)) return part + L.T(" лаунчер задаёт сам");
                 var option = GameOption.All.FirstOrDefault(o => o.Flag == name);
-                if (option != null) return "для " + part + " есть переключатель «" + option.Title + "»";
-                if (!seen.Add(name)) return part + " указан дважды";
+                if (option != null) return L.T("для ") + part + L.T(" есть переключатель «") + option.Title + "»";
+                if (!seen.Add(name)) return part + L.T(" указан дважды");
                 afterName = !part.Contains("=");
             }
             return null;
@@ -236,7 +237,7 @@ namespace OpenLauncher
         public static string Warning(string text)
         {
             var found = Split(text).Where(p => p.StartsWith("-")).Select(Key).FirstOrDefault(Risky.ContainsKey);
-            return found == null ? null : found + " " + Risky[found];
+            return found == null ? null : found + " " + L.T(Risky[found]);
         }
 
         // Игра понимает и один дефис, и два.
@@ -252,7 +253,7 @@ namespace OpenLauncher
     /// </summary>
     public static class Cdn
     {
-        public static readonly string[] Kinds = { "Ресурсы", "Звук", "API" };
+        public static readonly string[] Kinds = { /*ru*/"Ресурсы", /*ru*/"Звук", "API" };
 
         public static string Argument(IList<bool> reserve)
         {
@@ -264,6 +265,8 @@ namespace OpenLauncher
     public sealed class Settings
     {
         public string Project { get; set; }
+        /// <summary>Язык лаунчера, ru или en. null, пока он не выбран, см. Texts.cs.</summary>
+        public string Language { get; set; }
         public string Nick { get; set; }
         public List<string> Nicks { get; set; }
         public int Memory { get; set; }
@@ -393,13 +396,13 @@ namespace OpenLauncher
             var uri = new Uri(url);
             for (var i = 0; i < 6; i++)
             {
-                if (!allowed(uri)) throw new IOException("сервер отправил на посторонний адрес " + uri.Host);
+                if (!allowed(uri)) throw new IOException(L.T("сервер отправил на посторонний адрес ") + uri.Host);
                 var r = await Careful.GetAsync(uri, option).ConfigureAwait(false);
                 if ((int)r.StatusCode < 301 || (int)r.StatusCode > 308 || r.Headers.Location == null) return r;
                 uri = new Uri(uri, r.Headers.Location);
                 r.Dispose();
             }
-            throw new IOException("сервер слишком много раз отправил на другой адрес");
+            throw new IOException(L.T("сервер слишком много раз отправил на другой адрес"));
         }
 
         /// <summary>Скачивает файл известного размера. Лишнего не примет и не зависнет, если связь пропала.</summary>
@@ -434,20 +437,20 @@ namespace OpenLauncher
                         while (await Task.WhenAny(read, Task.Delay(1000)).ConfigureAwait(false) != read)
                         {
                             progress(total);
-                            if (silent.Elapsed.TotalSeconds > SilenceSeconds) throw new IOException("сервер перестал отвечать");
+                            if (silent.Elapsed.TotalSeconds > SilenceSeconds) throw new IOException(L.T("сервер перестал отвечать"));
                         }
                         var n = await read.ConfigureAwait(false);
                         if (n == 0) break;
-                        if (total + n > size) throw new IOException("файл на сервере больше, чем в списке");
+                        if (total + n > size) throw new IOException(L.T("файл на сервере больше, чем в списке"));
                         to.Write(buffer, 0, n);
                         total += n;
                         progress(total);
                         if (!resume || watch.Elapsed.TotalSeconds < SilenceSeconds) continue;
-                        if (total - mark < SlowBytes) throw new IOException("соединение почти остановилось");
+                        if (total - mark < SlowBytes) throw new IOException(L.T("соединение почти остановилось"));
                         mark = total;
                         watch.Restart();
                     }
-                    if (total < size) throw new IOException("файл скачался не полностью");
+                    if (total < size) throw new IOException(L.T("файл скачался не полностью"));
                 }
             }
         }
@@ -463,7 +466,7 @@ namespace OpenLauncher
             try { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 200 }.DeserializeObject(text) as Dictionary<string, object>; }
             catch (ArgumentException) { }
             catch (InvalidOperationException) { }
-            throw new FormatException("сервер прислал испорченный список, попробуйте ещё раз");
+            throw new FormatException(L.T("сервер прислал испорченный список, попробуйте ещё раз"));
         }
     }
 
@@ -494,7 +497,7 @@ namespace OpenLauncher
             var root = Json.Parse(json);
             object list;
             if (root == null || (!root.TryGetValue(section, out list) && !root.TryGetValue("query", out list)) || !(list is object[]))
-                throw new FormatException("Сервер вернул список в неизвестном формате");
+                throw new FormatException(L.T("Сервер вернул список в неизвестном формате"));
 
             var result = new List<Server>();
             foreach (var item in ((object[])list).OfType<Dictionary<string, object>>())
@@ -547,7 +550,7 @@ namespace OpenLauncher
         /// <summary>Для Rodina расписание не проверено, поэтому там ничего не показывается.</summary>
         public static string Text(Project project, DateTime utc)
         {
-            return project.Id == "arizona" ? "PayDay через " + (Every - utc.Minute % Every) + " мин" : "";
+            return project.Id == "arizona" ? L.T("PayDay через ") + (Every - utc.Minute % Every) + L.T(" мин") : "";
         }
     }
 
@@ -567,10 +570,10 @@ namespace OpenLauncher
         /// <summary>Собирает параметры запуска в том же порядке, что и официальный лаунчер.</summary>
         public static string BuildArguments(Project project, Server server, Settings settings)
         {
-            if (!IsValidNick(settings.Nick)) throw new ArgumentException("Ник: 3–20 символов, латинские буквы, цифры и _");
-            if (!ServerList.IsValidHost(server.Host)) throw new ArgumentException("Недопустимый адрес сервера");
+            if (!IsValidNick(settings.Nick)) throw new ArgumentException(L.T("Ник: 3–20 символов, латинские буквы, цифры и _"));
+            if (!ServerList.IsValidHost(server.Host)) throw new ArgumentException(L.T("Недопустимый адрес сервера"));
             var wrong = ExtraArguments.Error(settings.ExtraArguments);
-            if (wrong != null) throw new ArgumentException("Свои параметры: " + wrong);
+            if (wrong != null) throw new ArgumentException(L.T("Свои параметры: ") + wrong);
 
             var a = new List<string>
             {
@@ -628,7 +631,7 @@ namespace OpenLauncher
             catch (Win32Exception e)
             {
                 if (e.NativeErrorCode != 740) throw;
-                if (environment != null) throw new InvalidOperationException("игра требует прав администратора, с ними она писала бы в обычные «Документы». Снимите права в свойствах " + GameExe);
+                if (environment != null) throw new InvalidOperationException(L.T("игра требует прав администратора, с ними она писала бы в обычные «Документы». Снимите права в свойствах ") + GameExe);
                 // Для самой игры включён запуск от администратора: пусть Windows спросит разрешение.
                 info.UseShellExecute = true;
                 return Run(info);
@@ -669,7 +672,7 @@ namespace OpenLauncher
             var root = Json.Parse(manifestJson);
             object data;
             if (root == null || !root.TryGetValue("data", out data) || !(data is object[]))
-                throw new FormatException("Список файлов в неизвестном формате");
+                throw new FormatException(L.T("Список файлов в неизвестном формате"));
 
             var report = new FileReport();
             var marks = new List<string>();

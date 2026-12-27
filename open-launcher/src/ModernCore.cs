@@ -43,14 +43,14 @@ namespace OpenLauncher
             try
             {
                 await Net.DownloadAsync(release.Url, zip, release.Size, n => { }).ConfigureAwait(false);
-                if (!Matches(zip, release.Sha256)) throw new IOException("архив не совпал с контрольной суммой");
+                if (!Matches(zip, release.Sha256)) throw new IOException(L.T("архив не совпал с контрольной суммой"));
                 using (var archive = ZipFile.OpenRead(zip))
                 {
                     var entry = archive.GetEntry(release.FileName);
-                    if (entry == null) throw new IOException("в архиве нет файла плагина");
+                    if (entry == null) throw new IOException(L.T("в архиве нет файла плагина"));
                     entry.ExtractToFile(part, true);
                 }
-                if (!Matches(part, release.FileSha256)) throw new IOException("плагин не совпал с контрольной суммой");
+                if (!Matches(part, release.FileSha256)) throw new IOException(L.T("плагин не совпал с контрольной суммой"));
                 var ready = Path.Combine(store, release.FileName);
                 File.Delete(ready);
                 File.Move(part, ready);
@@ -67,7 +67,7 @@ namespace OpenLauncher
         {
             TurnOffReports(game);
             if (Installed(game).Count > 0) return; // двух копий быть не должно
-            if (!IsDownloaded(release, store)) throw new IOException("плагин не скачан");
+            if (!IsDownloaded(release, store)) throw new IOException(L.T("плагин не скачан"));
             var target = Path.Combine(game, release.FileName);
             try
             {

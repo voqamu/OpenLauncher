@@ -54,8 +54,8 @@ namespace OpenLauncher
                 start.Variables = Portable.Variables(launcher);
                 return start;
             }
-            return ask("Запустить игру без папки " + Portable.ProfileFolder + "?\n\nПричина: " + problem +
-                ". Настройки, чат-логи и скриншоты игра запишет в «Документы» этого компьютера.") ? start : null;
+            return ask(L.T("Запустить игру без папки ") + Portable.ProfileFolder + L.T("?\n\nПричина: ") + problem +
+                L.T(". Настройки, чат-логи и скриншоты игра запишет в «Документы» этого компьютера.")) ? start : null;
         }
 
         /// <summary>Запись об этом запуске, по ней потом разбирается вылет.</summary>
@@ -97,7 +97,7 @@ namespace OpenLauncher
         /// <summary>Параметры для ярлыка. Все значения проверены, поэтому кавычки не нужны.</summary>
         public static string Arguments(Project project, Server server, string nick)
         {
-            if (!Launch.IsValidNick(nick) || !ServerList.IsValidHost(server.Host)) throw new ArgumentException("недопустимый ник или адрес сервера");
+            if (!Launch.IsValidNick(nick) || !ServerList.IsValidHost(server.Host)) throw new ArgumentException(L.T("недопустимый ник или адрес сервера"));
             return string.Join(" ", Flag, project.Id, server.Host, server.Port, nick);
         }
 
@@ -126,15 +126,15 @@ namespace OpenLauncher
             try
             {
                 Project project; Server server; string nick;
-                if (!TryParse(args, out project, out server, out nick)) throw new InvalidOperationException("ярлык испорчен, создайте его заново в лаунчере");
+                if (!TryParse(args, out project, out server, out nick)) throw new InvalidOperationException(L.T("ярлык испорчен, создайте его заново в лаунчере"));
                 settings = Settings.Load(Path.Combine(launcher, "settings.json"));
                 settings.Nick = nick;
                 var game = GameStart.FindFolder(project, settings, launcher);
-                if (game == null) throw new InvalidOperationException("не найдена папка с игрой. Откройте лаунчер и укажите её");
+                if (game == null) throw new InvalidOperationException(L.T("не найдена папка с игрой. Откройте лаунчер и укажите её"));
                 using (var files = FilesLock.TryTake(launcher))
                 {
-                    if (files == null) throw new InvalidOperationException("лаунчер сейчас меняет файлы игры. Дождитесь, пока он закончит");
-                    if (Launch.IsGameRunning() && !ask("Игра уже запущена. Запустить ещё одну копию?")) return false;
+                    if (files == null) throw new InvalidOperationException(L.T("лаунчер сейчас меняет файлы игры. Дождитесь, пока он закончит"));
+                    if (Launch.IsGameRunning() && !ask(L.T("Игра уже запущена. Запустить ещё одну копию?"))) return false;
                     var start = GameStart.Prepare(project, server, settings, game, launcher, registered, documents, ask);
                     if (start == null) return false;
                     using (start.Run(launcher)) { } // чем кончилась игра, лаунчер разберёт, когда его откроют
@@ -142,7 +142,7 @@ namespace OpenLauncher
             }
             catch (Exception e)
             {
-                error("Не удалось запустить игру: " + e.GetBaseException().Message.TrimEnd('.') + ".");
+                error(L.T("Не удалось запустить игру: ") + e.GetBaseException().Message.TrimEnd('.') + ".");
                 return false;
             }
 

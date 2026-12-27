@@ -44,7 +44,7 @@ namespace OpenLauncher
             {
                 var json = await Net.GetAsync(url).ConfigureAwait(false);
                 // Вместо списка может прийти, например, страница входа в чужой Wi-Fi.
-                if (!IsList(json)) throw new IOException("сервер прислал список в неизвестном формате");
+                if (!IsList(json)) throw new IOException(L.T("сервер прислал список в неизвестном формате"));
                 Save(json, savedPath);
                 return new FileList { Json = json };
             }
@@ -156,7 +156,7 @@ namespace OpenLauncher
                 {
                     var done = before;
                     await Net.DownloadAsync(baseUrl + f.UrlPath, part, f.Size, n => progress(done + n)).ConfigureAwait(false);
-                    if (!f.Matches(part)) throw new IOException(f.StoreName + " скачался с ошибкой, контрольная сумма не совпала");
+                    if (!f.Matches(part)) throw new IOException(f.StoreName + L.T(" скачался с ошибкой, контрольная сумма не совпала"));
                     MoveOver(part, Path.Combine(store, f.StoreName));
                 }
                 finally { File.Delete(part); }
@@ -172,7 +172,7 @@ namespace OpenLauncher
         {
             var wanted = files.Where(f => f.Tag == tag && !f.Matches(Path.Combine(game, f.Target))).ToList();
             var bad = wanted.FirstOrDefault(f => !f.Matches(Path.Combine(store, f.StoreName)));
-            if (bad != null) throw new IOException("нет файла " + bad.StoreName);
+            if (bad != null) throw new IOException(L.T("нет файла ") + bad.StoreName);
 
             var replaced = new List<string>();
             try

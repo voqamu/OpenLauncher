@@ -72,7 +72,7 @@ namespace OpenLauncher
             try
             {
                 await Net.DownloadAsync(release.Url, part, release.Size, n => { }).ConfigureAwait(false);
-                if (!ModernCore.Sha256(part).Equals(release.Sha256, StringComparison.OrdinalIgnoreCase)) throw new IOException("архив не совпал с контрольной суммой");
+                if (!ModernCore.Sha256(part).Equals(release.Sha256, StringComparison.OrdinalIgnoreCase)) throw new IOException(L.T("архив не совпал с контрольной суммой"));
                 File.Delete(zip);
                 File.Move(part, zip);
             }
@@ -82,12 +82,12 @@ namespace OpenLauncher
         /// <summary>Распаковывает скачанный архив в игру.</summary>
         public static void Install(PluginRelease release, string game, string store)
         {
-            if (!IsDownloaded(release, store)) throw new IOException("MoonLoader не скачан");
+            if (!IsDownloaded(release, store)) throw new IOException(L.T("MoonLoader не скачан"));
             using (var archive = ZipFile.OpenRead(Archive(release, store)))
             {
                 // bass.dll из архива не берётся: у игры есть своя, новее.
                 var wanted = archive.Entries.Where(e => e.Name.Length > 0 && IsWanted(Name(e))).OrderBy(e => IsAsi(Name(e))).ToList();
-                if (!wanted.Any(e => IsAsi(Name(e)))) throw new IOException("в архиве нет " + AsiName);
+                if (!wanted.Any(e => IsAsi(Name(e)))) throw new IOException(L.T("в архиве нет ") + AsiName);
                 foreach (var e in wanted) Put(Path.Combine(game, Name(e)), target => e.ExtractToFile(target));
             }
         }
@@ -96,7 +96,7 @@ namespace OpenLauncher
         /// <returns>Сколько файлов скопировано.</returns>
         public static int CopyFrom(string source, string game)
         {
-            if (!IsInstalled(source)) throw new IOException("в папке " + source + " нет MoonLoader");
+            if (!IsInstalled(source)) throw new IOException(L.T("в папке ") + source + L.T(" нет MoonLoader"));
             var root = Path.GetFullPath(source).TrimEnd('\\') + "\\";
             var folder = Path.Combine(root, Mods.FolderName);
             var files = (Directory.Exists(folder) ? Directory.GetFiles(folder, "*", SearchOption.AllDirectories) : new string[0]).ToList();

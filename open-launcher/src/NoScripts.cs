@@ -33,9 +33,9 @@ namespace OpenLauncher
 
         public static void TurnOff(string game, string launcher)
         {
-            if (!Restore(launcher)) throw new IOException("не удалось вернуть MoonLoader после прошлого запуска без скриптов");
+            if (!Restore(launcher)) throw new IOException(L.T("не удалось вернуть MoonLoader после прошлого запуска без скриптов"));
             RestoreLeft(game);
-            if (!MoonLoader.IsInstalled(game)) throw new IOException("в игре нет MoonLoader, она и так запускается без скриптов");
+            if (!MoonLoader.IsInstalled(game)) throw new IOException(L.T("в игре нет MoonLoader, она и так запускается без скриптов"));
             var journal = Path.Combine(launcher, FileName);
             SmallFile.Write(journal, new JavaScriptSerializer().Serialize(new Record { Game = Portable.ToSaved(game, launcher), SinceTicks = DateTime.UtcNow.Ticks }));
             try { File.Move(Asi(game), Asi(game) + Hidden); }

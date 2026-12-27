@@ -31,15 +31,14 @@ namespace OpenLauncher
         {
             old = set;
             sets = all;
-            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("SetWindow.xaml"))
-                Window = (Window)XamlReader.Load(s);
+            Window = (Window)XamlFile.Load("SetWindow.xaml");
             Window.Resources.MergedDictionaries.Add(owner.Resources);
             Window.Owner = owner;
             Window.SourceInitialized += (s, e) => LookView.TitleBar(Window);
 
             rows = Rows(set, mods);
             Get<ItemsControl>("Items").ItemsSource = rows;
-            Window.Title = Get<TextBlock>("Heading").Text = set == null ? "Новый набор" : "Изменить набор";
+            Window.Title = Get<TextBlock>("Heading").Text = set == null ? L.T("Новый набор") : L.T("Изменить набор");
             var name = Get<TextBox>("SetName");
             name.MaxLength = ScriptSet.MaxName;
             name.Text = set == null ? "" : set.Name;
@@ -69,13 +68,13 @@ namespace OpenLauncher
             }).ToList();
             if (set != null)
                 rows.AddRange(set.Files.Where(f => !rows.Any(r => r.FileName.Equals(f, StringComparison.OrdinalIgnoreCase))).ToList()
-                    .Select(f => new Row { FileName = f, Title = f, Details = "сейчас его нет в папке", Chosen = true }));
+                    .Select(f => new Row { FileName = f, Title = f, Details = L.T("сейчас его нет в папке"), Chosen = true }));
             return rows;
         }
 
         private string Problem()
         {
-            return ScriptSets.Problem(sets, Get<TextBox>("SetName").Text, old) ?? (rows.Any(r => r.Chosen) ? null : "Отметьте хотя бы один скрипт.");
+            return ScriptSets.Problem(sets, Get<TextBox>("SetName").Text, old) ?? (rows.Any(r => r.Chosen) ? null : L.T("Отметьте хотя бы один скрипт."));
         }
 
         /// <returns>Набор, каким он должен стать, или null, если игрок передумал. При WantsDelete содержимое не важно.</returns>

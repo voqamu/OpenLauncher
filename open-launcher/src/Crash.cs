@@ -103,18 +103,18 @@ namespace OpenLauncher
         {
             get
             {
-                var old = DateTime.UtcNow - Started > TimeSpan.FromHours(12) ? ", запуск " + Started.ToLocalTime().ToString("dd.MM в HH:mm") : "";
-                return (Kind == EndKind.Hang ? "Игра зависла" : "Игра вылетела") + old;
+                var old = DateTime.UtcNow - Started > TimeSpan.FromHours(12) ? L.T(", запуск ") + Started.ToLocalTime().ToString(L.T("dd.MM в HH:mm")) : "";
+                return (Kind == EndKind.Hang ? L.T("Игра зависла") : L.T("Игра вылетела")) + old;
             }
         }
 
         /// <summary>Отчёт, которым можно поделиться: без ников, путей и чата.</summary>
         public string ToText(string launcherVersion, IEnumerable<string> names)
         {
-            var lines = new List<string> { Title + ". " + Verdict, "", "Что известно:" };
+            var lines = new List<string> { Title + ". " + Verdict, "", L.T("Что известно:") };
             lines.AddRange(Facts.Select(f => "- " + f));
             lines.Add("");
-            lines.Add("Проект: " + Project + ", Open Launcher " + launcherVersion + ", Windows " + Environment.OSVersion.Version.ToString(3));
+            lines.Add(L.T("Проект: ") + Project + ", Open Launcher " + launcherVersion + ", Windows " + Environment.OSVersion.Version.ToString(3));
             return Privacy.Clean(string.Join("\r\n", lines), names);
         }
     }
@@ -127,9 +127,9 @@ namespace OpenLauncher
         /// <summary>Убирает пути, ники и имя пользователя Windows.</summary>
         public static string Clean(string text, IEnumerable<string> names)
         {
-            text = Paths.Replace(text, "<путь>");
+            text = Paths.Replace(text, L.T("<путь>"));
             foreach (var name in names.Concat(new[] { Environment.UserName, Environment.MachineName }).Where(n => n != null && n.Length > 2).OrderByDescending(n => n.Length))
-                text = Regex.Replace(text, @"(?<![\p{L}\p{N}])" + Regex.Escape(name) + @"(?![\p{L}\p{N}])", "<имя>", RegexOptions.IgnoreCase);
+                text = Regex.Replace(text, @"(?<![\p{L}\p{N}])" + Regex.Escape(name) + @"(?![\p{L}\p{N}])", L.T("<имя>"), RegexOptions.IgnoreCase);
             return text;
         }
     }
@@ -164,23 +164,23 @@ namespace OpenLauncher
             report.CanSkipScripts = !run.NoScripts && MoonLoader.IsInstalled(game);
             var moment = record != null ? record.Time.ToLocalTime().TimeOfDay : mark != null ? mark.Time : gameLog != null ? gameLog.Last : ended != null ? ended.Value.ToLocalTime().TimeOfDay : (TimeSpan?)null;
             // Игра может ещё долго показывать окно с ошибкой, поэтому время сбоя точнее, чем время закрытия.
-            if (record == null && mark != null) report.Facts.Add("Игра вылетела через " + Length(TimeSpan.FromSeconds(Before(mark.Time, run.Started.ToLocalTime().TimeOfDay))) + " после запуска.");
-            else if (ended != null) report.Facts.Add((report.Kind == EndKind.Hang ? "Игра проработала " : "Игра закрылась через ") + Length(ended.Value - run.Started) + (report.Kind == EndKind.Hang ? "." : " после запуска."));
+            if (record == null && mark != null) report.Facts.Add(L.T("Игра вылетела через ") + Length(TimeSpan.FromSeconds(Before(mark.Time, run.Started.ToLocalTime().TimeOfDay))) + L.T(" после запуска."));
+            else if (ended != null) report.Facts.Add((report.Kind == EndKind.Hang ? L.T("Игра проработала ") : L.T("Игра закрылась через ")) + Length(ended.Value - run.Started) + (report.Kind == EndKind.Hang ? "." : L.T(" после запуска.")));
 
             var module = Module(record, mark, game);
             var place = module == null ? Place.Unknown : PlaceOf(module, game, official);
-            if (module != null) report.Facts.Add((record != null ? "Windows записала сбой в файле " : "В журнале игры сбой отмечен в файле ") + Path.GetFileName(module) + Explain(place) + ".");
+            if (module != null) report.Facts.Add((record != null ? L.T("Windows записала сбой в файле ") : L.T("В журнале игры сбой отмечен в файле ")) + Path.GetFileName(module) + Explain(place) + ".");
             var code = record != null && record.Code.Length > 0 ? record.Code : record == null && mark != null && mark.Code.Length > 0 ? mark.Code : exit != null && exit > 0xFFFF ? exit.Value.ToString("x8") : "";
-            if (code.Length > 0) report.Facts.Add("Код ошибки: 0x" + code + CodeText(code) + (record != null && record.Offset.Length > 0 ? ", смещение 0x" + record.Offset : record == null && mark != null && mark.Offset.Length > 0 ? ", смещение 0x" + mark.Offset : "") + ".");
+            if (code.Length > 0) report.Facts.Add(L.T("Код ошибки: 0x") + code + CodeText(code) + (record != null && record.Offset.Length > 0 ? L.T(", смещение 0x") + record.Offset : record == null && mark != null && mark.Offset.Length > 0 ? L.T(", смещение 0x") + mark.Offset : "") + ".");
             var rejected = gameLog == null ? 0 : gameLog.Lines.Count(l => l.Contains("LoadObject: rejected model"));
             var broken = rejected >= 100;
-            if (broken) report.Facts.Add("Перед вылетом игра не приняла моделей: " + rejected + ". Похоже, её данные загрузились не полностью.");
+            if (broken) report.Facts.Add(L.T("Перед вылетом игра не приняла моделей: ") + rejected + L.T(". Похоже, её данные загрузились не полностью."));
 
             var scripts = scriptLog == null ? null : ScriptLog.Parse(scriptLog.Lines);
             var suspect = scripts == null ? null : scripts.Suspect(moment, NearSeconds);
             if (scripts != null) report.Facts.AddRange(scripts.Facts(moment, NearSeconds));
-            if (run.NoScripts) report.Facts.Add("Скрипты в этот раз были выключены, значит, дело не в них.");
-            if (run.Shared) report.Facts.Add("Одновременно работала ещё одна игра. Журналы у них общие, поэтому в разбор не вошли.");
+            if (run.NoScripts) report.Facts.Add(L.T("Скрипты в этот раз были выключены, значит, дело не в них."));
+            if (run.Shared) report.Facts.Add(L.T("Одновременно работала ещё одна игра. Журналы у них общие, поэтому в разбор не вошли."));
             Decide(report, module == null ? "" : Path.GetFileName(module), place, suspect, broken, ModernCoreIn(game));
             return report;
         }
@@ -237,43 +237,43 @@ namespace OpenLauncher
         /// <param name="broken">Игра загрузила свои данные не полностью.</param>
         private static void Decide(CrashReport report, string module, Place place, ScriptLog.Trouble suspect, bool broken, bool modernCore)
         {
-            const string try1 = "Нажмите «Запустить без скриптов». Если игра перестанет вылетать, дело в скриптах: выключите их в разделе «Моды» и включайте по одному.";
-            const string repair = "Нажмите «Починить» в разделе «Файлы игры»: лаунчер проверит файлы игры и заменит повреждённые.";
+            var try1 = L.T("Нажмите «Запустить без скриптов». Если игра перестанет вылетать, дело в скриптах: выключите их в разделе «Моды» и включайте по одному.");
+            var repair = L.T("Нажмите «Починить» в разделе «Файлы игры»: лаунчер проверит файлы игры и заменит повреждённые.");
             if (place == Place.ModernCore || place == Place.OwnDll || place == Place.Plugin)
             {
                 report.Who = place == Place.ModernCore ? CulpritKind.ModernCore : place == Place.OwnDll ? CulpritKind.OwnDll : CulpritKind.Plugin;
                 report.Culprit = module;
-                report.Verdict = "Сбой случился в файле " + module + ", вероятно, виноват он.";
-                report.Advice.Add(place == Place.ModernCore ? "Выключите ModernCore в настройках игры и попробуйте снова."
-                    : place == Place.OwnDll ? "Выключите «Загружать свои DLL» или уберите этот файл из папки " + Preload.FolderName + "."
-                    : "Это не файл игры, его ставили отдельно. Обновите его или на время уберите из папки игры.");
+                report.Verdict = L.T("Сбой случился в файле ") + module + L.T(", вероятно, виноват он.");
+                report.Advice.Add(place == Place.ModernCore ? L.T("Выключите ModernCore в настройках игры и попробуйте снова.")
+                    : place == Place.OwnDll ? L.T("Выключите «Загружать свои DLL» или уберите этот файл из папки ") + Preload.FolderName + "."
+                    : L.T("Это не файл игры, его ставили отдельно. Обновите его или на время уберите из папки игры."));
             }
             else if (suspect != null)
             {
                 report.Who = CulpritKind.Script;
                 report.Culprit = suspect.File;
-                report.Verdict = "Вероятно, виноват скрипт " + suspect.File + ".";
-                report.Advice.Add("Выключите его в разделе «Моды»" + (report.CanSkipScripts ? " или сначала проверьте догадку кнопкой «Запустить без скриптов»." : "."));
+                report.Verdict = L.T("Вероятно, виноват скрипт ") + suspect.File + ".";
+                report.Advice.Add(L.T("Выключите его в разделе «Моды»") + (report.CanSkipScripts ? L.T(" или сначала проверьте догадку кнопкой «Запустить без скриптов».") : "."));
             }
             else if (place == Place.Scripts)
             {
                 report.Who = CulpritKind.Scripts;
-                report.Verdict = "Вероятно, виноват один из скриптов MoonLoader, но какой, не видно.";
-                report.Advice.Add(report.CanSkipScripts ? try1 : "Выключите скрипты в разделе «Моды» и включайте по одному.");
+                report.Verdict = L.T("Вероятно, виноват один из скриптов MoonLoader, но какой, не видно.");
+                report.Advice.Add(report.CanSkipScripts ? try1 : L.T("Выключите скрипты в разделе «Моды» и включайте по одному."));
             }
             else if (place == Place.Driver)
             {
                 report.Who = CulpritKind.Driver;
                 report.Culprit = module;
-                report.Verdict = "Вероятно, дело в видеокарте или её драйвере.";
-                report.Advice.Add("Обновите драйвер видеокарты. Если включены ModernCore, HDR или трава, выключите их.");
+                report.Verdict = L.T("Вероятно, дело в видеокарте или её драйвере.");
+                report.Advice.Add(L.T("Обновите драйвер видеокарты. Если включены ModernCore, HDR или трава, выключите их."));
                 if (report.CanSkipScripts) report.Advice.Add(try1);
             }
             else
             {
-                report.Verdict = "Из-за чего, определить не удалось.";
-                if (broken) report.Advice.Add("Запустите игру ещё раз: такой сбой при загрузке бывает разовым.");
-                if (modernCore) report.Advice.Add("Если вылеты повторяются, выключите ModernCore: это бета, и она вмешивается в графику.");
+                report.Verdict = L.T("Из-за чего, определить не удалось.");
+                if (broken) report.Advice.Add(L.T("Запустите игру ещё раз: такой сбой при загрузке бывает разовым."));
+                if (modernCore) report.Advice.Add(L.T("Если вылеты повторяются, выключите ModernCore: это бета, и она вмешивается в графику."));
                 if (report.CanSkipScripts) report.Advice.Add(try1);
                 report.Advice.Add(repair);
             }
@@ -324,11 +324,11 @@ namespace OpenLauncher
         {
             switch (place)
             {
-                case Place.Game: return ", это часть самой игры";
-                case Place.System: return ". Это общий файл Windows, на виновника он не указывает";
-                case Place.Driver: return ", это драйвер видеокарты";
-                case Place.Scripts: return ", он нужен скриптам";
-                case Place.Sampfuncs: return ", им пользуются и игра, и скрипты";
+                case Place.Game: return L.T(", это часть самой игры");
+                case Place.System: return L.T(". Это общий файл Windows, на виновника он не указывает");
+                case Place.Driver: return L.T(", это драйвер видеокарты");
+                case Place.Scripts: return L.T(", он нужен скриптам");
+                case Place.Sampfuncs: return L.T(", им пользуются и игра, и скрипты");
                 default: return "";
             }
         }
@@ -337,12 +337,12 @@ namespace OpenLauncher
         {
             switch (code)
             {
-                case "c0000005": return " (обращение к чужой памяти)";
-                case "c0000017": return " (не хватило памяти)";
-                case "c00000fd": return " (переполнение стека)";
-                case "c0000374": return " (повреждена память программы)";
-                case "c0000409": return " (программа остановила себя сама)";
-                case "e06d7363": return " (ошибка в коде на C++)";
+                case "c0000005": return L.T(" (обращение к чужой памяти)");
+                case "c0000017": return L.T(" (не хватило памяти)");
+                case "c00000fd": return L.T(" (переполнение стека)");
+                case "c0000374": return L.T(" (повреждена память программы)");
+                case "c0000409": return L.T(" (программа остановила себя сама)");
+                case "e06d7363": return L.T(" (ошибка в коде на C++)");
                 default: return "";
             }
         }
@@ -350,7 +350,7 @@ namespace OpenLauncher
         internal static string Length(TimeSpan time)
         {
             var seconds = Math.Max(0, (long)time.TotalSeconds);
-            return seconds < 60 ? seconds + " с" : seconds < 3600 ? seconds / 60 + " мин" : seconds / 3600 + " ч " + seconds % 3600 / 60 + " мин";
+            return seconds < 60 ? seconds + L.T(" с") : seconds < 3600 ? seconds / 60 + L.T(" мин") : seconds / 3600 + L.T(" ч ") + seconds % 3600 / 60 + L.T(" мин");
         }
 
         /// <summary>Сколько секунд прошло от события до вылета. В журналах нет даты, поэтому полночь учитывается отдельно.</summary>
@@ -566,13 +566,13 @@ namespace OpenLauncher
 
         public IEnumerable<string> Facts(TimeSpan? moment, int near)
         {
-            if (Loading != null) yield return "Скрипт " + Loading + " начал загружаться и не успел закончить.";
+            if (Loading != null) yield return L.T("Скрипт ") + Loading + L.T(" начал загружаться и не успел закончить.");
             // Одна ошибка может повторяться сотни раз, поэтому у каждого скрипта берётся последняя.
             foreach (var t in Troubles.GroupBy(t => t.File).Select(g => g.Last()).Reverse().Take(3))
             {
                 var before = moment == null ? -1 : CrashReader.Before(moment.Value, t.Time);
-                yield return "Скрипт " + t.File + (t.Opcode ? " получил ошибку от игры" : " остановился с ошибкой") + (before < 0 ? "" : before == 0 ? " в момент вылета" : " за " + CrashReader.Length(TimeSpan.FromSeconds(before)) + " до вылета") +
-                    (t.Error.Length > 0 ? ": " + t.Error : "") + "." + (before > near ? " Сама по себе такая ошибка игру не роняет." : "");
+                yield return L.T("Скрипт ") + t.File + (t.Opcode ? L.T(" получил ошибку от игры") : L.T(" остановился с ошибкой")) + (before < 0 ? "" : before == 0 ? L.T(" в момент вылета") : L.T(" за ") + CrashReader.Length(TimeSpan.FromSeconds(before)) + L.T(" до вылета")) +
+                    (t.Error.Length > 0 ? ": " + t.Error : "") + "." + (before > near ? L.T(" Сама по себе такая ошибка игру не роняет.") : "");
             }
         }
     }

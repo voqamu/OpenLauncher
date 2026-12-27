@@ -54,8 +54,7 @@ namespace OpenLauncher
         public static ResourceDictionary LoadTheme(Look colors)
         {
             ResourceDictionary d;
-            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Theme.xaml"))
-                d = (ResourceDictionary)XamlReader.Load(s);
+            d = (ResourceDictionary)XamlFile.Load("Theme.xaml");
             Fill(d, colors, false);
             return d;
         }

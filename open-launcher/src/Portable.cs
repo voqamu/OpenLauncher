@@ -96,10 +96,10 @@ namespace OpenLauncher
         /// <summary>Почему на этом компьютере подменить «Документы» нельзя. null, если можно.</summary>
         public static string WhyNot(string launcher, string registered)
         {
-            if (DocumentsIn(launcher, registered) == null) return "«Документы» на этом компьютере перенесены в другую папку, например в OneDrive";
+            if (DocumentsIn(launcher, registered) == null) return L.T("«Документы» на этом компьютере перенесены в другую папку, например в OneDrive");
             // Игра старая и понимает только буквы из языка системы.
             var profile = Profile(launcher);
-            if (Encoding.Default.GetString(Encoding.Default.GetBytes(profile)) != profile) return "в пути к лаунчеру есть буквы, которых нет в языке системы";
+            if (Encoding.Default.GetString(Encoding.Default.GetBytes(profile)) != profile) return L.T("в пути к лаунчеру есть буквы, которых нет в языке системы");
             return null;
         }
 

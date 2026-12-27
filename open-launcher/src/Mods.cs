@@ -55,7 +55,7 @@ namespace OpenLauncher
         {
             get
             {
-                var parts = new[] { FileName, Version.Length > 0 ? "версия " + Version : "", Author, Compiled ? "скомпилирован, код и библиотеки не проверить" : "" };
+                var parts = new[] { FileName, Version.Length > 0 ? L.T("версия ") + Version : "", Author, Compiled ? L.T("скомпилирован, код и библиотеки не проверить") : "" };
                 return string.Join("  ·  ", parts.Where(p => p.Length > 0));
             }
         }
@@ -65,18 +65,18 @@ namespace OpenLauncher
             {
                 return string.Join("\n", new[]
                 {
-                    Missing.Count == 0 ? "" : "Не запустится, не хватает: " + string.Join(", ", Missing),
-                    NeedsMoonLoader == 0 ? "" : "Не запустится, нужен MoonLoader " + NeedsMoonLoader.ToString("000") + " или новее, у вас " + MoonLoaderVersion.ToString("000"),
-                    MissingImports.Count == 0 ? "" : "Может не заработать, нужен другой скрипт: " + string.Join(", ", MissingImports),
-                    MissingPrograms.Count == 0 ? "" : "Может не заработать, в игре нет: " + string.Join(", ", MissingPrograms)
+                    Missing.Count == 0 ? "" : L.T("Не запустится, не хватает: ") + string.Join(", ", Missing),
+                    NeedsMoonLoader == 0 ? "" : L.T("Не запустится, нужен MoonLoader ") + NeedsMoonLoader.ToString("000") + L.T(" или новее, у вас ") + MoonLoaderVersion.ToString("000"),
+                    MissingImports.Count == 0 ? "" : L.T("Может не заработать, нужен другой скрипт: ") + string.Join(", ", MissingImports),
+                    MissingPrograms.Count == 0 ? "" : L.T("Может не заработать, в игре нет: ") + string.Join(", ", MissingPrograms)
                 }.Where(t => t.Length > 0));
             }
         }
-        public string DependsText { get { return Dependencies.Count == 0 ? "" : "Автор указал, что нужно: " + string.Join(", ", Dependencies); } }
-        public string OptionalText { get { return MissingOptional.Count == 0 ? "" : "Может работать не полностью, нет: " + string.Join(", ", MissingOptional); } }
+        public string DependsText { get { return Dependencies.Count == 0 ? "" : L.T("Автор указал, что нужно: ") + string.Join(", ", Dependencies); } }
+        public string OptionalText { get { return MissingOptional.Count == 0 ? "" : L.T("Может работать не полностью, нет: ") + string.Join(", ", MissingOptional); } }
         public string Hint { get { return Description.Length > 0 ? Description : null; } }
-        public string SwitchName { get { return "Включить " + Title; } }
-        public string DeleteName { get { return "Удалить " + Title; } }
+        public string SwitchName { get { return L.T("Включить ") + Title; } }
+        public string DeleteName { get { return L.T("Удалить ") + Title; } }
     }
 
     public static class Mods
@@ -176,7 +176,7 @@ namespace OpenLauncher
         {
             var target = Path.Combine(Path.GetDirectoryName(mod.FullPath), mod.FileName + (enabled ? "" : Disabled));
             if (string.Equals(target, mod.FullPath, StringComparison.OrdinalIgnoreCase)) return;
-            if (File.Exists(target)) throw new IOException("файл " + Path.GetFileName(target) + " уже есть, уберите один из двух");
+            if (File.Exists(target)) throw new IOException(L.T("файл ") + Path.GetFileName(target) + L.T(" уже есть, уберите один из двух"));
             File.Move(mod.FullPath, target);
             mod.FullPath = target;
             mod.Enabled = enabled;
@@ -194,9 +194,9 @@ namespace OpenLauncher
         /// </summary>
         public static void Add(string source, string folder, Action<string> recycle)
         {
-            if (!IsScript(source)) throw new ArgumentException("подходят только файлы .lua и .luac");
+            if (!IsScript(source)) throw new ArgumentException(L.T("подходят только файлы .lua и .luac"));
             if (string.Equals(Path.GetDirectoryName(Path.GetFullPath(source)), Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("этот скрипт уже лежит в папке " + FolderName);
+                throw new ArgumentException(L.T("этот скрипт уже лежит в папке ") + FolderName);
             var old = Existing(source, folder);
             var target = old != null ? old.FullPath : Path.Combine(folder, Path.GetFileName(source));
             var temp = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".tmp");

@@ -25,14 +25,13 @@ namespace OpenLauncher
         public static Window Create(Window owner, ResourceDictionary look, string text, bool question, bool yesByDefault)
         {
             Window window;
-            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("AskWindow.xaml"))
-                window = (Window)XamlReader.Load(s);
+            window = (Window)XamlFile.Load("AskWindow.xaml");
             window.Resources.MergedDictionaries.Add(look);
             if (owner != null) window.Owner = owner;
             else { window.WindowStartupLocation = WindowStartupLocation.CenterScreen; window.ShowInTaskbar = true; }
             window.SourceInitialized += (s, e) => LookView.TitleBar(window);
 
-            var q = question ? Question.Parse(text) : new Question { Title = "", Text = text, Yes = "Понятно" };
+            var q = question ? Question.Parse(text) : new Question { Title = "", Text = text, Yes = L.T("Понятно") };
             var heading = (TextBlock)window.FindName("Heading");
             heading.Text = q.Title;
             heading.Visibility = q.Title.Length == 0 ? Visibility.Collapsed : Visibility.Visible;

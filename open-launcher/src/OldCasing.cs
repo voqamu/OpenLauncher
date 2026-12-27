@@ -67,7 +67,7 @@ namespace OpenLauncher
         }
 
         private static int Int(byte[] b, int at) { return BitConverter.ToInt32(b, at); }
-        private static FormatException Unknown() { return new FormatException("файл эффектов в неизвестном формате"); }
+        private static FormatException Unknown() { return new FormatException(L.T("файл эффектов в неизвестном формате")); }
 
         private byte[] Read(long at, int length)
         {
@@ -213,7 +213,7 @@ namespace OpenLauncher
             try
             {
                 if (!File.Exists(path)) return null;
-                if (old && !File.Exists(Beside(path, OldSet))) return "в игре нет файла " + Path.GetFileName(Target) + OldSet + ", старую гильзу взять неоткуда";
+                if (old && !File.Exists(Beside(path, OldSet))) return L.T("в игре нет файла ") + Path.GetFileName(Target) + OldSet + L.T(", старую гильзу взять неоткуда");
                 try { if (HasOld(path) == old) return null; }
                 catch (FormatException) { if (!old) return null; throw; } // такой файл лаунчер не менял, возвращать нечего
                 GameReset.CheckLinks(game, new[] { Target });
@@ -232,8 +232,8 @@ namespace OpenLauncher
             var md5 = FileCheck.Md5(path);
             // Заменяем только картинки Arizona. Если гильзу поменял мод, это выбор игрока.
             var isNew = File.Exists(Beside(path, NewSet)) && Same(now, Take(Beside(path, NewSet)));
-            if (!isNew && official == null) return "неизвестно, официальный ли это файл. Нажмите «Проверить файлы игры»";
-            if (!isNew && !official.Hash.Equals(md5, StringComparison.OrdinalIgnoreCase)) return "гильза в игре изменена модом, её лаунчер не трогает";
+            if (!isNew && official == null) return L.T("неизвестно, официальный ли это файл. Нажмите «Проверить файлы игры»");
+            if (!isNew && !official.Hash.Equals(md5, StringComparison.OrdinalIgnoreCase)) return L.T("гильза в игре изменена модом, её лаунчер не трогает");
 
             Directory.CreateDirectory(Store);
             var saved = Saved(md5);
@@ -262,7 +262,7 @@ namespace OpenLauncher
                 Replace(path, pictures, hash, date);
                 return null;
             }
-            return "не нашлось исходной гильзы. Её вернёт «Починить игру»";
+            return L.T("не нашлось исходной гильзы. Её вернёт «Починить игру»");
         }
 
         /// <summary>Собирает новый файл рядом, проверяет его и только потом ставит на место прежнего.</summary>
@@ -279,7 +279,7 @@ namespace OpenLauncher
                     to.Flush(true);
                     md5 = md5 ?? txd.Md5With(Pictures, pictures);
                 }
-                if (!FileCheck.Md5(temp).Equals(md5, StringComparison.OrdinalIgnoreCase) || !Same(Take(temp), pictures)) throw new IOException("файл эффектов записался с ошибкой");
+                if (!FileCheck.Md5(temp).Equals(md5, StringComparison.OrdinalIgnoreCase) || !Same(Take(temp), pictures)) throw new IOException(L.T("файл эффектов записался с ошибкой"));
                 if (date != null) File.SetLastWriteTimeUtc(temp, date.Value);
                 File.SetAttributes(path, FileAttributes.Normal); // «только чтение» помешало бы заменить файл
                 File.Replace(temp, path, null, true);
@@ -306,7 +306,7 @@ namespace OpenLauncher
                 foreach (var p in pictures) all.Write(p, 0, p.Length);
                 File.WriteAllBytes(path + ".tmp", all.ToArray());
             }
-            if (!Same(Take(path + ".tmp"), pictures)) throw new IOException("не удалось сохранить прежнюю гильзу");
+            if (!Same(Take(path + ".tmp"), pictures)) throw new IOException(L.T("не удалось сохранить прежнюю гильзу"));
             File.Delete(path);
             File.Move(path + ".tmp", path);
         }

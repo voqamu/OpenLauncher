@@ -83,11 +83,11 @@ namespace OpenLauncher
         internal static LauncherRelease Parse(string json, ReleaseSource source, Version current)
         {
             var root = Json.Parse(json);
-            if (root == null) throw new FormatException("GitHub прислал непонятный ответ");
+            if (root == null) throw new FormatException(L.T("GitHub прислал непонятный ответ"));
             if (IsTrue(root, "draft") || IsTrue(root, "prerelease")) return null;
             var tag = FileCheck.Text(root, "tag_name") ?? "";
             var m = TagRule.Match(tag);
-            if (!m.Success) throw new FormatException("не удалось понять номер последнего выпуска");
+            if (!m.Success) throw new FormatException(L.T("не удалось понять номер последнего выпуска"));
             var version = new Version(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : 0);
             if (version <= Short(current)) return null;
 
@@ -95,13 +95,13 @@ namespace OpenLauncher
             root.TryGetValue("assets", out list);
             var assets = (list as object[] ?? new object[0]).OfType<Dictionary<string, object>>().ToList();
             var asset = assets.FirstOrDefault(a => FileCheck.Text(a, "name") == AssetName);
-            if (asset == null) throw new FormatException("в последнем выпуске нет файла " + AssetName);
-            if (!assets.Any(a => FileCheck.Text(a, "name") == SignatureName)) throw new FormatException("последний выпуск не подписан");
+            if (asset == null) throw new FormatException(L.T("в последнем выпуске нет файла ") + AssetName);
+            if (!assets.Any(a => FileCheck.Text(a, "name") == SignatureName)) throw new FormatException(L.T("последний выпуск не подписан"));
             var digest = DigestRule.Match(FileCheck.Text(asset, "digest") ?? "");
-            if (!digest.Success) throw new FormatException("у файла в последнем выпуске нет контрольной суммы");
+            if (!digest.Success) throw new FormatException(L.T("у файла в последнем выпуске нет контрольной суммы"));
             object size;
             asset.TryGetValue("size", out size);
-            if (!(size is int) || (int)size <= 0 || (int)size > MaxSize) throw new FormatException("у файла в последнем выпуске странный размер");
+            if (!(size is int) || (int)size <= 0 || (int)size > MaxSize) throw new FormatException(L.T("у файла в последнем выпуске странный размер"));
             // Адрес собирается здесь, а не берётся из ответа: так файл может прийти только из выпусков этого репозитория.
             return new LauncherRelease { Version = version, Url = source.Downloads + tag + "/" + AssetName, SignatureUrl = source.Downloads + tag + "/" + SignatureName, Page = source.Pages + tag, Sha256 = digest.Groups[1].Value, Size = (int)size };
         }
@@ -132,11 +132,11 @@ namespace OpenLauncher
             {
                 var signature = await Net.GetAsync(release.SignatureUrl, source.Allowed).ConfigureAwait(false);
                 await Net.DownloadAsync(release.Url, file, release.Size, n => { }, false, source.Allowed).ConfigureAwait(false);
-                if (!ModernCore.Sha256(file).Equals(release.Sha256, StringComparison.OrdinalIgnoreCase)) throw new IOException("скачанный файл не совпал с контрольной суммой");
-                if (!Signed(File.ReadAllBytes(file), signature, source.Keys)) throw new IOException("подпись новой версии не подошла, поэтому ставить её нельзя");
+                if (!ModernCore.Sha256(file).Equals(release.Sha256, StringComparison.OrdinalIgnoreCase)) throw new IOException(L.T("скачанный файл не совпал с контрольной суммой"));
+                if (!Signed(File.ReadAllBytes(file), signature, source.Keys)) throw new IOException(L.T("подпись новой версии не подошла, поэтому ставить её нельзя"));
                 // Подписан сам файл, а номер версии внутри него: старый подписанный выпуск под видом нового тоже не пройдёт.
                 // Иначе лаунчер после обновления предлагал бы ту же версию снова и снова.
-                if (VersionOf(file) != release.Version) throw new IOException("в выпуске лежит файл другой версии");
+                if (VersionOf(file) != release.Version) throw new IOException(L.T("в выпуске лежит файл другой версии"));
                 ready = true;
             }
             finally { if (!ready) TryDelete(file); }
@@ -167,7 +167,7 @@ namespace OpenLauncher
         private static Version VersionOf(string file)
         {
             try { return Short(AssemblyName.GetAssemblyName(file).Version); }
-            catch (BadImageFormatException) { throw new IOException("скачанный файл не похож на лаунчер"); }
+            catch (BadImageFormatException) { throw new IOException(L.T("скачанный файл не похож на лаунчер")); }
         }
 
         // ---------- Замена ----------
@@ -181,7 +181,7 @@ namespace OpenLauncher
             string fresh = NewFile(exe), old = OldFile(exe);
             try
             {
-                if (File.Exists(exe) && VersionOf(exe) >= release.Version) throw new IOException("лаунчер уже обновлён, закройте его и откройте снова");
+                if (File.Exists(exe) && VersionOf(exe) >= release.Version) throw new IOException(L.T("лаунчер уже обновлён, закройте его и откройте снова"));
                 Delete(old); // мог остаться от прошлого раза
                 File.Move(exe, old); // работающую программу нельзя перезаписать, но можно переименовать
             }
@@ -198,7 +198,7 @@ namespace OpenLauncher
             catch (Exception e)
             {
                 try { Restore(exe); }
-                catch (Exception) { throw new IOException("не получилось вернуть прежний файл. Он лежит рядом под именем " + Path.GetFileName(old) + ", уберите из имени .old", e); }
+                catch (Exception) { throw new IOException(L.T("не получилось вернуть прежний файл. Он лежит рядом под именем ") + Path.GetFileName(old) + L.T(", уберите из имени .old"), e); }
                 throw;
             }
         }
@@ -238,13 +238,13 @@ namespace OpenLauncher
                     if (p.HasExited)
                     {
                         if (opened.WaitOne(0)) return; // открылась, и её сразу закрыли
-                        throw new IOException("новая версия не запустилась");
+                        throw new IOException(L.T("новая версия не запустилась"));
                     }
                     if (watch.Elapsed < patience) continue;
                     try { p.Kill(); p.WaitForExit(5000); }
                     catch (InvalidOperationException) { } // успела закрыться сама
                     catch (System.ComponentModel.Win32Exception) { }
-                    throw new IOException("новая версия не открылась вовремя");
+                    throw new IOException(L.T("новая версия не открылась вовремя"));
                 }
             }
         }

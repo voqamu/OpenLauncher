@@ -26,10 +26,10 @@ namespace OpenLauncher
         /// <summary>Включены все скрипты набора, которые есть в папке.</summary>
         public bool On { get { return total > 0 && on == total; } }
         public bool CanSwitch { get { return total > 0; } }
-        public string Details { get { return "  ·  " + (total == 0 ? "этих скриптов сейчас нет в папке" : on > 0 && on < total ? "включено " + on + " из " + total : "скриптов: " + total); } }
-        public string Hint { get { return string.Join("\n", Set.Files.Take(15)) + (Set.Files.Count > 15 ? "\nи ещё " + (Set.Files.Count - 15) : ""); } }
-        public string SwitchName { get { return "Включить набор " + Name; } }
-        public string EditName { get { return "Изменить набор " + Name; } }
+        public string Details { get { return "  ·  " + (total == 0 ? L.T("этих скриптов сейчас нет в папке") : on > 0 && on < total ? L.T("включено ") + on + L.T(" из ") + total : L.T("скриптов: ") + total); } }
+        public string Hint { get { return string.Join("\n", Set.Files.Take(15)) + (Set.Files.Count > 15 ? L.T("\nи ещё {0}", Set.Files.Count - 15) : ""); } }
+        public string SwitchName { get { return L.T("Включить набор ") + Name; } }
+        public string EditName { get { return L.T("Изменить набор ") + Name; } }
 
         public void Count(List<ModFile> mods)
         {
@@ -68,8 +68,7 @@ namespace OpenLauncher
             game = gameFolder;
             store = moonLoaderStore;
             folder = Mods.FolderOf(gameFolder);
-            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("ModsPanel.xaml"))
-                View = (UserControl)XamlReader.Load(s);
+            View = (UserControl)XamlFile.Load("ModsPanel.xaml");
             Window = owner;
             items = Get<ItemsControl>("Items");
             status = Get<TextBlock>("Status");
@@ -139,12 +138,12 @@ namespace OpenLauncher
         {
             var exists = Directory.Exists(folder);
             try { mods = Mods.Find(folder); }
-            catch (Exception e) { mods = new List<ModFile>(); Say("Не удалось прочитать папку " + Mods.FolderName + ": " + e.Message); }
+            catch (Exception e) { mods = new List<ModFile>(); Say(L.T("Не удалось прочитать папку ") + Mods.FolderName + ": " + e.Message); }
             items.ItemsSource = mods;
             LoadSets();
 
             var empty = Get<TextBlock>("Empty");
-            empty.Text = exists ? "Скриптов пока нет. Нажмите «Добавить скрипт» или перетащите сюда файл .lua." : "В папке игры нет " + Mods.FolderName + ". Нажмите «Установить MoonLoader».";
+            empty.Text = exists ? L.T("Скриптов пока нет. Нажмите «Добавить скрипт» или перетащите сюда файл .lua.") : L.T("В папке игры нет ") + Mods.FolderName + L.T(". Нажмите «Установить MoonLoader».");
             empty.Visibility = mods.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             Get<Button>("Add").IsEnabled = Get<Button>("AddLibrary").IsEnabled = Get<Button>("OpenFolder").IsEnabled = exists;
             ShowCount();
@@ -153,7 +152,7 @@ namespace OpenLauncher
         private void ShowCount()
         {
             var broken = mods.Count(m => m.Enabled && m.HasProblem);
-            Get<TextBlock>("Count").Text = "Включено " + mods.Count(m => m.Enabled) + " из " + mods.Count + (broken > 0 ? ", чего-то не хватает: " + broken : "") + (MoonLoader.IsInstalled(game) ? ". MoonLoader установлен" : "");
+            Get<TextBlock>("Count").Text = L.T("Включено ") + mods.Count(m => m.Enabled) + L.T(" из ") + mods.Count + (broken > 0 ? L.T(", чего-то не хватает: ") + broken : "") + (MoonLoader.IsInstalled(game) ? L.T(". MoonLoader установлен") : "");
             Get<Button>("EnableAll").IsEnabled = mods.Any(m => !m.Enabled);
             Get<Button>("DisableAll").IsEnabled = mods.Any(m => m.Enabled);
             foreach (var row in sets) row.Count(mods);
@@ -177,9 +176,9 @@ namespace OpenLauncher
             Get<Button>("GetMoonLoader").Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
             Get<Button>("GetLibraries").Visibility = known.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             Get<Border>("NeedBar").Visibility = !ready || known.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            Get<TextBlock>("NeedText").Text = !ready ? "MoonLoader не установлен. Без него скрипты .lua в игре не работают."
-                : "Скриптам не хватает библиотек: " + string.Join(", ", known) + ". Лаунчер может их скачать." +
-                  (others.Count > 0 ? " Не знает, где взять: " + string.Join(", ", others) + "." : "");
+            Get<TextBlock>("NeedText").Text = !ready ? L.T("MoonLoader не установлен. Без него скрипты .lua в игре не работают.")
+                : L.T("Скриптам не хватает библиотек: ") + string.Join(", ", known) + L.T(". Лаунчер может их скачать.") +
+                  (others.Count > 0 ? L.T(" Не знает, где взять: ") + string.Join(", ", others) + "." : "");
         }
 
         private void Switch(IEnumerable<ModFile> which, bool enabled)
@@ -187,7 +186,7 @@ namespace OpenLauncher
             var changed = which.Where(m => m.Enabled != enabled).ToList();
             var none = new List<ModFile>();
             Change(enabled ? changed : none, enabled ? none : changed, done =>
-                changed.Count == 1 ? changed[0].Title + (enabled ? ": включён." : ": выключен.") : (enabled ? "Включено скриптов: " : "Выключено скриптов: ") + done + ".");
+                changed.Count == 1 ? changed[0].Title + (enabled ? L.T(": включён.") : L.T(": выключен.")) : (enabled ? L.T("Включено скриптов: ") : L.T("Выключено скриптов: ")) + done + ".");
         }
 
         /// <summary>Выключает одни скрипты и включает другие. Перед этим запоминает, как было.</summary>
@@ -205,7 +204,7 @@ namespace OpenLauncher
             }
             Mods.RecheckImports(mods, folder);
             ShowCount();
-            Say((errors.Count > 0 ? "Не получилось: " + string.Join("; ", errors) + "." : what(enable.Count + disable.Count) + WhenApplied()) + note);
+            Say((errors.Count > 0 ? L.T("Не получилось: ") + string.Join("; ", errors) + "." : what(enable.Count + disable.Count) + WhenApplied()) + note);
         }
 
         // ---------- Наборы и «Вернуть как было» ----------
@@ -213,7 +212,7 @@ namespace OpenLauncher
         private void LoadSets()
         {
             try { known = ScriptSets.Load(launcher, game); }
-            catch (Exception e) { known = null; Say("Не удалось прочитать наборы скриптов: " + e.Message); }
+            catch (Exception e) { known = null; Say(L.T("Не удалось прочитать наборы скриптов: ") + e.Message); }
             sets = known == null ? new List<SetRow>() : known.Sets.Select(s => new SetRow { Set = s }).ToList();
             Get<ItemsControl>("Sets").ItemsSource = sets;
             Get<ScrollViewer>("SetsList").Visibility = sets.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -231,14 +230,14 @@ namespace OpenLauncher
                 known = ScriptSets.Load(launcher, game);
                 return "";
             }
-            catch (Exception e) { return " Запомнить, как было, не удалось: " + e.Message; }
+            catch (Exception e) { return L.T(" Запомнить, как было, не удалось: ") + e.Message; }
         }
 
         private void SwitchSet(ScriptSet set, bool enabled)
         {
             var which = ScriptSets.ToSwitch(set.In(mods), enabled);
             var none = new List<ModFile>();
-            Change(enabled ? which : none, enabled ? none : which, done => "Набор «" + set.Name + "» " + (enabled ? "включён" : "выключен") + ", изменено скриптов: " + done + ".");
+            Change(enabled ? which : none, enabled ? none : which, done => L.T("Набор «") + set.Name + "» " + (enabled ? L.T("включён") : L.T("выключен")) + L.T(", изменено скриптов: ") + done + ".");
         }
 
         private void EditSet(ScriptSet set)
@@ -246,7 +245,7 @@ namespace OpenLauncher
             var answer = AskSet(set, known.Sets);
             if (answer == null) return;
             var delete = answer.Files == null;
-            if (delete && !Confirm("Удалить набор «" + set.Name + "»?\n\nСами скрипты останутся такими, как сейчас.")) return;
+            if (delete && !Confirm(L.T("Удалить набор «") + set.Name + L.T("»?\n\nСами скрипты останутся такими, как сейчас."))) return;
             try
             {
                 ScriptSets.Update(launcher, game, g =>
@@ -256,9 +255,9 @@ namespace OpenLauncher
                     if (!delete) g.Sets.Insert(at >= 0 ? at : g.Sets.Count, answer);
                 });
                 Refresh();
-                Say(delete ? "Набор «" + set.Name + "» удалён, скрипты не изменились." : "Набор «" + answer.Name + "» сохранён, скрипты не изменились.");
+                Say(delete ? L.T("Набор «") + set.Name + L.T("» удалён, скрипты не изменились.") : L.T("Набор «") + answer.Name + L.T("» сохранён, скрипты не изменились."));
             }
-            catch (Exception e) { Refresh(); Say("Не удалось сохранить набор: " + e.Message); }
+            catch (Exception e) { Refresh(); Say(L.T("Не удалось сохранить набор: ") + e.Message); }
         }
 
         /// <summary>Возвращает скрипты к состоянию до изменений. Сначала показывает, что поменяется.</summary>
@@ -266,47 +265,47 @@ namespace OpenLauncher
         {
             Refresh();
             var plan = known == null ? new RestorePlan() : ScriptSets.Plan(known, mods);
-            if (plan.IsEmpty) { Say("Скрипты уже такие, как были."); return; }
+            if (plan.IsEmpty) { Say(L.T("Скрипты уже такие, как были.")); return; }
             var saved = plan.Saved.ToLocalTime();
-            if (!Confirm("Вернуть скрипты как было " + saved.ToString("d MMMM", System.Globalization.CultureInfo.GetCultureInfo("ru-RU")) + " в " + saved.ToString("HH:mm") + "?\n\n" +
-                (plan.Enable.Count > 0 ? "Включатся: " + Titles(plan.Enable) + ".\n" : "") + (plan.Disable.Count > 0 ? "Выключатся: " + Titles(plan.Disable) + ".\n" : "") +
-                (plan.Lost.Count > 0 ? "Этих файлов больше нет, посмотрите в корзине: " + string.Join(", ", plan.Lost.Take(8)) + (plan.Lost.Count > 8 ? " и ещё " + (plan.Lost.Count - 8) : "") + ".\n" : "") +
-                "\nСами файлы не удаляются и не меняются.")) return;
-            Change(plan.Enable, plan.Disable, done => "Скрипты снова как были, изменено: " + done + ".");
+            if (!Confirm(L.T("Вернуть скрипты как было {0} в {1}?", saved.ToString("d MMMM", L.Culture), saved.ToString("HH:mm")) + "\n\n" +
+                (plan.Enable.Count > 0 ? L.T("Включатся: ") + Titles(plan.Enable) + ".\n" : "") + (plan.Disable.Count > 0 ? L.T("Выключатся: ") + Titles(plan.Disable) + ".\n" : "") +
+                (plan.Lost.Count > 0 ? L.T("Этих файлов больше нет, посмотрите в корзине: ") + string.Join(", ", plan.Lost.Take(8)) + (plan.Lost.Count > 8 ? L.T(" и ещё {0}", plan.Lost.Count - 8) : "") + ".\n" : "") +
+                L.T("\nСами файлы не удаляются и не меняются."))) return;
+            Change(plan.Enable, plan.Disable, done => L.T("Скрипты снова как были, изменено: ") + done + ".");
         }
 
         private static string Titles(List<ModFile> which)
         {
-            return string.Join(", ", which.Take(12).Select(m => m.Title)) + (which.Count > 12 ? " и ещё " + (which.Count - 12) : "");
+            return string.Join(", ", which.Take(12).Select(m => m.Title)) + (which.Count > 12 ? L.T(" и ещё {0}", which.Count - 12) : "");
         }
 
         private static string WhenApplied()
         {
-            return Launch.IsGameRunning() ? " Игра сейчас запущена, изменение сработает после её перезапуска." : "";
+            return Launch.IsGameRunning() ? L.T(" Игра сейчас запущена, изменение сработает после её перезапуска.") : "";
         }
 
         private void Delete(ModFile mod)
         {
-            if (!Confirm("Удалить «" + mod.Title + "» в корзину?\n\nЕсли скрипт просто не нужен сейчас, его можно выключить.")) return;
+            if (!Confirm(L.T("Удалить «") + mod.Title + L.T("» в корзину?\n\nЕсли скрипт просто не нужен сейчас, его можно выключить."))) return;
             var note = Remember();
             try
             {
                 Mods.Recycle(mod.FullPath);
                 Refresh();
-                Say(mod.Title + ": перемещён в корзину." + WhenApplied() + note);
+                Say(mod.Title + L.T(": перемещён в корзину.") + WhenApplied() + note);
             }
-            catch (Exception e) { Refresh(); Say("Не удалось удалить " + mod.Title + ": " + e.Message); }
+            catch (Exception e) { Refresh(); Say(L.T("Не удалось удалить ") + mod.Title + ": " + e.Message); }
         }
 
         private void Browse()
         {
-            var d = new Microsoft.Win32.OpenFileDialog { Title = "Выберите скрипты", Filter = "Скрипты MoonLoader|*.lua;*.luac", Multiselect = true };
+            var d = new Microsoft.Win32.OpenFileDialog { Title = L.T("Выберите скрипты"), Filter = L.T("Скрипты MoonLoader|*.lua;*.luac"), Multiselect = true };
             if (d.ShowDialog(Window) == true) Add(d.FileNames);
         }
 
         private void BrowseLibrary()
         {
-            var d = new Microsoft.Win32.OpenFileDialog { Title = "Выберите архив библиотеки или файл init.lua в её папке", Filter = "Библиотеки|*.zip;*.lua;*.luac;*.dll" };
+            var d = new Microsoft.Win32.OpenFileDialog { Title = L.T("Выберите архив библиотеки или файл init.lua в её папке"), Filter = L.T("Библиотеки|*.zip;*.lua;*.luac;*.dll") };
             if (d.ShowDialog(Window) == true) AddLibrary(d.FileName);
         }
 
@@ -328,33 +327,33 @@ namespace OpenLauncher
             var title = Path.GetFileName(path.TrimEnd('\\'));
             try
             {
-                if ((Path.GetFullPath(path) + "\\").StartsWith(Path.GetFullPath(folder) + "\\", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("она уже лежит в папке " + Mods.FolderName);
+                if ((Path.GetFullPath(path) + "\\").StartsWith(Path.GetFullPath(folder) + "\\", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException(L.T("она уже лежит в папке ") + Mods.FolderName);
                 using (var source = Libraries.Source.Open(path))
                 {
                     var found = Libraries.Find(source, mods.SelectMany(m => m.Missing.Concat(m.MissingOptional)));
-                    if (found.Count == 0) throw new ArgumentException("не удалось понять, где в ней библиотека. Распакуйте её и выберите нужный файл .lua или папку с init.lua");
+                    if (found.Count == 0) throw new ArgumentException(L.T("не удалось понять, где в ней библиотека. Распакуйте её и выберите нужный файл .lua или папку с init.lua"));
                     using (var ready = new Libraries.Prepared(source, found, folder))
                     {
-                        if (ready.New.Count + ready.Different.Count == 0) { Say("Уже установлено: " + Names(ready.Same) + "."); return; }
-                        const string rights = "\n\nБиблиотека получает доступ к игре и вашему паролю, ставьте только из надёжных источников.";
+                        if (ready.New.Count + ready.Different.Count == 0) { Say(L.T("Уже установлено: ") + Names(ready.Same) + "."); return; }
+                        var rights = L.T("\n\nБиблиотека получает доступ к игре и вашему паролю, ставьте только из надёжных источников.");
                         var chosen = new List<Libraries.Library>();
-                        if (ready.New.Count > 0 && Confirm("Добавить в " + Mods.FolderName + "\\" + Libraries.FolderName + ": " + Names(ready.New) + "?" + rights)) chosen.AddRange(ready.New);
-                        if (ready.Different.Count > 0 && Confirm("Уже есть, но отличается: " + Names(ready.Different) + ". Заменить? Прежние файлы уйдут в корзину. Другие скрипты могут зависеть от старой версии." + rights)) chosen.AddRange(ready.Different);
-                        if (chosen.Count == 0) { Say("Библиотеки не менялись."); return; }
+                        if (ready.New.Count > 0 && Confirm(L.T("Добавить в ") + Mods.FolderName + "\\" + Libraries.FolderName + ": " + Names(ready.New) + "?" + rights)) chosen.AddRange(ready.New);
+                        if (ready.Different.Count > 0 && Confirm(L.T("Уже есть, но отличается: ") + Names(ready.Different) + L.T(". Заменить? Прежние файлы уйдут в корзину. Другие скрипты могут зависеть от старой версии.") + rights)) chosen.AddRange(ready.Different);
+                        if (chosen.Count == 0) { Say(L.T("Библиотеки не менялись.")); return; }
                         ready.Install(chosen, Mods.Recycle);
                         var more = ready.Missing(chosen, folder);
                         Refresh();
-                        Say("Добавлено: " + Names(chosen) + "." + (more.Count > 0 ? " Самой библиотеке не хватает: " + string.Join(", ", more) + "." : "") + WhenApplied());
+                        Say(L.T("Добавлено: ") + Names(chosen) + "." + (more.Count > 0 ? L.T(" Самой библиотеке не хватает: ") + string.Join(", ", more) + "." : "") + WhenApplied());
                     }
                 }
             }
-            catch (InvalidDataException) { Refresh(); Say("Не удалось добавить " + title + ": архив повреждён."); }
-            catch (Exception e) { Refresh(); Say("Не удалось добавить " + title + ": " + e.Message.TrimEnd('.') + "."); }
+            catch (InvalidDataException) { Refresh(); Say(L.T("Не удалось добавить ") + title + L.T(": архив повреждён.")); }
+            catch (Exception e) { Refresh(); Say(L.T("Не удалось добавить ") + title + ": " + e.Message.TrimEnd('.') + "."); }
         }
 
         private static string Names(List<Libraries.Library> libraries)
         {
-            return string.Join(", ", libraries.Take(8).Select(l => l.Name)) + (libraries.Count > 8 ? " и ещё " + (libraries.Count - 8) : "");
+            return string.Join(", ", libraries.Take(8).Select(l => l.Name)) + (libraries.Count > 8 ? L.T(" и ещё {0}", libraries.Count - 8) : "");
         }
 
         private void Add(IEnumerable<string> files)
@@ -368,20 +367,20 @@ namespace OpenLauncher
                 var name = Path.GetFileName(f);
                 try
                 {
-                    if (Mods.Existing(f, folder) != null && !Confirm(name + " уже установлен. Заменить? Прежний файл уйдёт в корзину.")) continue;
+                    if (Mods.Existing(f, folder) != null && !Confirm(name + L.T(" уже установлен. Заменить? Прежний файл уйдёт в корзину."))) continue;
                     Mods.Add(f, folder, Mods.Recycle);
                     added.Add(name);
                 }
                 catch (Exception e) { errors.Add(name + ": " + e.Message); }
             }
             Refresh();
-            var text = added.Count > 0 ? "Добавлено: " + string.Join(", ", added) + ". Скрипт получает доступ к игре и вашему паролю, ставьте только из надёжных источников." + WhenApplied() : "";
+            var text = added.Count > 0 ? L.T("Добавлено: ") + string.Join(", ", added) + L.T(". Скрипт получает доступ к игре и вашему паролю, ставьте только из надёжных источников.") + WhenApplied() : "";
             var fresh = mods.Where(m => added.Contains(m.FileName, StringComparer.OrdinalIgnoreCase)).ToList();
             var other = fresh.Where(m => m.HasProblem && m.Missing.Count == 0).Select(m => m.Title + ": " + m.MissingText.Replace("\n", ". ") + ".").ToList();
             if (other.Count > 0) text = string.Join(" ", other) + " " + text;
             var missing = fresh.SelectMany(m => m.Missing).Distinct().ToList();
-            if (missing.Count > 0) text = "Не хватает библиотек: " + string.Join(", ", missing) + ". Без них скрипт не запустится, нажмите " + Buttons(missing) + ". " + text;
-            if (errors.Count > 0) text = (text + " Не получилось: " + string.Join("; ", errors)).Trim();
+            if (missing.Count > 0) text = L.T("Не хватает библиотек: ") + string.Join(", ", missing) + L.T(". Без них скрипт не запустится, нажмите ") + Buttons(missing) + ". " + text;
+            if (errors.Count > 0) text = (text + L.T(" Не получилось: ") + string.Join("; ", errors)).Trim();
             if (text.Length > 0) Say(text + note);
         }
 
@@ -389,8 +388,8 @@ namespace OpenLauncher
         private static string Buttons(List<string> missing)
         {
             var known = missing.Count(n => LibrarySetup.Find(n) != null);
-            const string auto = "«Установить библиотеки»", own = "«Добавить библиотеку»";
-            return known == missing.Count ? auto : known == 0 ? own : auto + ", а остальные добавьте кнопкой " + own;
+            string auto = L.T("«Установить библиотеки»"), own = L.T("«Добавить библиотеку»");
+            return known == missing.Count ? auto : known == 0 ? own : auto + L.T(", а остальные добавьте кнопкой ") + own;
         }
 
         private async Task GetLibrariesAsync()
@@ -405,23 +404,23 @@ namespace OpenLauncher
             {
                 if (plan.Contains(LibraryRelease.Set))
                 {
-                    Say("Получаю список библиотек...");
+                    Say(L.T("Получаю список библиотек..."));
                     var names = wanted.Concat(plan.SelectMany(r => r.Needs)).ToList();
                     set = await Task.Run(async () => ModSet.MissingLibraries(await ModSet.ListAsync(project), game, names));
                 }
                 var size = set.Sum(f => f.Size) + plan.Where(r => r.Files != null).Sum(r => r.Files.Sum(f => f.Size));
-                var list = string.Join("\n", plan.Select(r => "• " + (r.Files != null ? r.Title + ", " + r.Site : r.Title + ", с сервера " + project.Title + ": " + string.Join(", ", wanted.Where(n => LibrarySetup.Find(n) == r)))));
-                if (!Confirm("Скачать и установить библиотеки?\n\n" + list + "\n\nРазмер: " + (size + 99999) / 100000 / 10.0 + " МБ. Файлы, которые уже есть, не изменятся. Библиотеки получают доступ к игре и вашему паролю."))
+                var list = string.Join("\n", plan.Select(r => "• " + (r.Files != null ? r.Title + ", " + r.Site : r.Title + L.T(", с сервера ") + project.Title + ": " + string.Join(", ", wanted.Where(n => LibrarySetup.Find(n) == r)))));
+                if (!Confirm(L.T("Скачать и установить библиотеки?\n\n") + list + L.T("\n\nРазмер: ") + (size + 99999) / 100000 / 10.0 + L.T(" МБ. Файлы, которые уже есть, не изменятся. Библиотеки получают доступ к игре и вашему паролю.")))
                 {
                     button.IsEnabled = true;
-                    Say("Библиотеки не менялись.");
+                    Say(L.T("Библиотеки не менялись."));
                     return;
                 }
             }
             catch (Exception e)
             {
                 button.IsEnabled = true;
-                Say("Не удалось получить список библиотек: " + MainView.Reason(e) + ".");
+                Say(L.T("Не удалось получить список библиотек: ") + MainView.Reason(e) + ".");
                 return;
             }
             var temp = Path.Combine(store, "lib-" + Guid.NewGuid().ToString("N") + ".tmp");
@@ -432,19 +431,19 @@ namespace OpenLauncher
                 for (var i = 0; i < plan.Count; i++)
                 {
                     var release = plan[i];
-                    Say("Скачиваю " + release.Title + "...");
+                    Say(L.T("Скачиваю ") + release.Title + "...");
                     try
                     {
                         if (release.Files == null)
                         {
-                            await Task.Run(() => ModSet.InstallAsync(project, set, game, store, Progress("Скачиваю библиотеки: ")));
+                            await Task.Run(() => ModSet.InstallAsync(project, set, game, store, Progress(L.T("Скачиваю библиотеки: "))));
                             added.Add(release.Title);
                             continue;
                         }
                         var target = Path.Combine(temp, i.ToString());
                         var path = await Task.Run(() => LibrarySetup.DownloadAsync(release, target));
                         var done = LibrarySetup.Install(release, path, folder,
-                            names => Confirm("Уже есть, но с другими файлами: " + names + ". Заменить? Прежние файлы уйдут в корзину."), Mods.Recycle);
+                            names => Confirm(L.T("Уже есть, но с другими файлами: ") + names + L.T(". Заменить? Прежние файлы уйдут в корзину.")), Mods.Recycle);
                         if (done) added.Add(release.Title);
                     }
                     catch (Exception e) { errors.Add(release.Title + ": " + MainView.Reason(e)); }
@@ -457,24 +456,24 @@ namespace OpenLauncher
             }
             downloading = false;
             Refresh();
-            Say(((added.Count > 0 ? "Установлено: " + string.Join(", ", added) + "." + WhenApplied() : "Библиотеки не менялись.") +
-                (errors.Count > 0 ? " Не получилось: " + string.Join("; ", errors) + "." : "")).Trim());
+            Say(((added.Count > 0 ? L.T("Установлено: ") + string.Join(", ", added) + "." + WhenApplied() : L.T("Библиотеки не менялись.")) +
+                (errors.Count > 0 ? L.T(" Не получилось: ") + string.Join("; ", errors) + "." : "")).Trim());
         }
 
         private async Task GetMoonLoaderAsync()
         {
-            if (!Confirm("Установить MoonLoader с библиотеками?\n\nЭто сторонняя программа. Лаунчер скачает тот же набор, что и официальный, с сервера " + project.Title + ", около 30 МБ. Скрипты для неё получают доступ к игре и вашему паролю.")) return;
+            if (!Confirm(L.T("Установить MoonLoader с библиотеками?\n\nЭто сторонняя программа. Лаунчер скачает тот же набор, что и официальный, с сервера ") + project.Title + L.T(", около 30 МБ. Скрипты для неё получают доступ к игре и вашему паролю."))) return;
             var button = Get<Button>("GetMoonLoader");
             button.IsEnabled = false;
-            Say("Скачиваю MoonLoader...");
+            Say(L.T("Скачиваю MoonLoader..."));
             try
             {
-                var note = await MainView.SetUpMoonLoaderAsync(project, game, store, Progress("Скачиваю MoonLoader: "));
+                var note = await MainView.SetUpMoonLoaderAsync(project, game, store, Progress(L.T("Скачиваю MoonLoader: ")));
                 downloading = false;
                 Refresh();
-                Say("MoonLoader установлен." + note + WhenApplied());
+                Say(L.T("MoonLoader установлен.") + note + WhenApplied());
             }
-            catch (Exception e) { downloading = false; Say("Не удалось установить MoonLoader: " + MainView.Reason(e) + "."); }
+            catch (Exception e) { downloading = false; Say(L.T("Не удалось установить MoonLoader: ") + MainView.Reason(e) + "."); }
             finally { button.IsEnabled = true; }
         }
 
@@ -490,7 +489,7 @@ namespace OpenLauncher
         private void OpenFolder()
         {
             try { using (Process.Start("explorer.exe", "\"" + folder + "\"")) { } }
-            catch (Exception e) { Say("Не удалось открыть папку: " + e.Message); }
+            catch (Exception e) { Say(L.T("Не удалось открыть папку: ") + e.Message); }
         }
 
         private void Say(string text) { status.Text = text; }

@@ -26,7 +26,7 @@ namespace OpenLauncher
         public static List<GameFile> Parse(string json)
         {
             var files = GameUpdate.Parse(json, "").Where(f => Is(f.Target, AsiName) || Is(f.Target, LuaName) || Starts(f.Target, Scripts)).ToList();
-            if (!files.Any(f => Is(f.Target, AsiName))) throw new FormatException("в списке модов нет " + AsiName);
+            if (!files.Any(f => Is(f.Target, AsiName))) throw new FormatException(L.T("в списке модов нет ") + AsiName);
             return files;
         }
 
@@ -108,7 +108,7 @@ namespace OpenLauncher
             }
             await MoonLoader.DownloadAsync(spare, store).ConfigureAwait(false);
             MoonLoader.Install(spare, game, store);
-            return " Не получилось скачать набор с сервера " + project.Title + ", поэтому взят архив с blast.hk без дополнительных библиотек.";
+            return L.T(" Не получилось скачать набор с сервера ") + project.Title + L.T(", поэтому взят архив с blast.hk без дополнительных библиотек.");
         }
 
         private static bool IsServerProblem(Exception e)

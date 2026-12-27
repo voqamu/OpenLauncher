@@ -124,9 +124,9 @@ namespace OpenLauncher
         public static string Problem(IEnumerable<ScriptSet> sets, string name, ScriptSet old)
         {
             name = (name ?? "").Trim();
-            if (name.Length == 0) return "Введите название.";
-            if (name.Length > ScriptSet.MaxName) return "Название длиннее " + ScriptSet.MaxName + " символов.";
-            return sets.Any(s => (old == null || s.Name != old.Name) && s.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase)) ? "Набор с таким названием уже есть." : null;
+            if (name.Length == 0) return L.T("Введите название.");
+            if (name.Length > ScriptSet.MaxName) return L.T("Название длиннее ") + ScriptSet.MaxName + L.T(" символов.");
+            return sets.Any(s => (old == null || s.Name != old.Name) && s.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase)) ? L.T("Набор с таким названием уже есть.") : null;
         }
 
         /// <summary>
