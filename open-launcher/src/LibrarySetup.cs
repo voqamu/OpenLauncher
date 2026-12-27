@@ -1,4 +1,4 @@
-﻿// Известные библиотеки скриптов: лаунчер ставит их по кнопке.
+// Известные библиотеки скриптов: лаунчер ставит их по кнопке.
 //
 // Почти все лежат в наборе с сервера проекта, см. ModSet.cs. Чего в нём нет, берётся у автора: адрес, размер и контрольная сумма
 // записаны ниже намеренно, другой файл лаунчер не поставит. По одному имени легко получить чужой файл, поэтому поиска в интернете нет.
@@ -30,7 +30,7 @@ namespace OpenLauncher
         /// <summary>Набор с сервера проекта. Имена здесь только для того, чтобы знать заранее, поможет ли кнопка.</summary>
         public static readonly LibraryRelease Set = new LibraryRelease
         {
-            Title = /*ru*/"набор библиотек",
+            Title = /*L*/"набор библиотек",
             Names = ("ADDONS LIP MoonAdditions MoonBot MoonImGui MoonMonet RakLua SAMemory SFlua aeslua asyncoperations base64 basexx bass bitex cjson class " +
                 "colorise copas crc32ffi des56 dkjson effil encoding events fAwesome5 fAwesome6 fAwesome6_solid faIcons hooks htmlparser iconv imgui " +
                 "imgui_addons imgui_notf imgui_piemenu imgui_piemenu_mod imspinner inspect json2lua jsoncfg lanes lcurl lfs lockbox log ltn12 lua2json luairc " +

@@ -142,7 +142,7 @@ namespace OpenLauncher
             }
             catch (Exception e)
             {
-                error(L.T("Не удалось запустить игру: ") + e.GetBaseException().Message.TrimEnd('.') + ".");
+                error(L.T("Не удалось запустить игру: ") + (PcCheck.StartProblem(e) ?? e.GetBaseException().Message.TrimEnd('.')) + ".");
                 return false;
             }
 

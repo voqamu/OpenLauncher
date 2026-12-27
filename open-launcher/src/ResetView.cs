@@ -86,7 +86,7 @@ namespace OpenLauncher
             if (settings) add(L.T("Убрать настройки"), extras(ExtraKind.Setting));
             var update = plan.Files(settings);
             add(L.T("Заменить официальными, ваши останутся в копии"), update.Own.Select(f => f.Target));
-            add(L.T("Обновить"), update.Download.Except(update.Own).Where(f => System.IO.File.Exists(System.IO.Path.Combine(plan.Game, f.Target))).Select(f => f.Target));
+            add(L.T("Обновить файлы"), update.Download.Except(update.Own).Where(f => System.IO.File.Exists(System.IO.Path.Combine(plan.Game, f.Target))).Select(f => f.Target));
             add(L.T("Вернуть недостающие"), update.Download.Where(f => !System.IO.File.Exists(System.IO.Path.Combine(plan.Game, f.Target))).Select(f => f.Target));
             add(L.T("Убрать MoonLoader, скрипты и моды"), extras(ExtraKind.Mod));
             return lines;

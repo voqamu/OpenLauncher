@@ -37,7 +37,7 @@ static partial class Tests
                     () => StartAndShortcut(dir), () => Dlls(dir), () => PortableMode(dir), () => StartFromShortcut(dir), () => GameEnds(dir), () => Casing(dir) },
                 new Action[] { Arguments, Servers, Bonuses, () => SettingsFile(dir), () => Files(dir), () => Scripts(dir), () => SetsOfScripts(dir), () => OldAndNewGraphics(dir), () => ModernCorePlugin(dir) },
                 new Action[] { () => BigDownload(dir), () => MoonLoaderSetup(dir), () => ScriptLibraries(dir), () => KnownLibraries(dir), () => ProjectModSet(dir), () => ScriptDirectives(dir), Pings, () => OwnArguments(dir), Colors, Questions, OldParticles, CrashKinds, () => CrashReasons(dir), () => WithoutScripts(dir), () => OwnCrashLog(dir) },
-                new Action[] { () => ListOfBuilds(dir), () => CopyOfBuild(dir), ShareRules, () => Sharing(dir), Languages },
+                new Action[] { () => ListOfBuilds(dir), () => CopyOfBuild(dir), ShareRules, () => Sharing(dir), () => SecretsInScripts(dir), () => PcChecks(dir), Languages },
                 new Action[] { () => LauncherUpdate(dir) }, // эти три самые долгие, поэтому идут отдельно
                 new Action[] { () => GameUpdating(dir) },
                 new Action[] { () => FullCheckAndReset(dir) }

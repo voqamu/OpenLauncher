@@ -68,6 +68,15 @@
             </WrapPanel>
           </StackPanel>
         </Border>
+        <Border x:Name="PcBar" Style="{DynamicResource Bar}" Visibility="Collapsed">
+          <StackPanel>
+            <TextBlock x:Name="PcText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <WrapPanel Margin="0,8,0,0">
+              <Button x:Name="PcDetails" Style="{DynamicResource Main}" Content="Что делать" Margin="0,0,8,0"/>
+              <Button x:Name="HidePc" Content="Скрыть" ToolTip="Не напоминать, пока не появится что-то новое"/>
+            </WrapPanel>
+          </StackPanel>
+        </Border>
         <Border x:Name="UpdateBar" Style="{DynamicResource Bar}" Visibility="Collapsed">
           <StackPanel>
             <TextBlock x:Name="UpdateText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
@@ -210,6 +219,10 @@
             <DockPanel>
               <Button x:Name="ResetGame" Content="Сбросить" DockPanel.Dock="Right" Margin="12,0,0,0" MinWidth="100" VerticalAlignment="Center" AutomationProperties.Name="Сбросить игру"/>
               <StackPanel><TextBlock Text="Сбросить игру"/><TextBlock Text="Вернуть чистую игру без MoonLoader, скриптов и модов. Сначала покажет, что изменится" Style="{DynamicResource Note}"/></StackPanel>
+            </DockPanel>
+            <DockPanel Margin="0,10,0,0">
+              <Button x:Name="CheckPc" Content="Проверить" DockPanel.Dock="Right" Margin="12,0,0,0" MinWidth="100" VerticalAlignment="Center" AutomationProperties.Name="Проверить компьютер"/>
+              <StackPanel><TextBlock Text="Проверить компьютер"/><TextBlock Text="Хватает ли места, стоят ли компоненты Windows и не мешает ли антивирус" Style="{DynamicResource Note}"/></StackPanel>
             </DockPanel>
             <TextBlock Text="Портативный режим" Style="{DynamicResource Caption}"/>
             <TextBlock x:Name="PortableState" Style="{DynamicResource Note}"/>

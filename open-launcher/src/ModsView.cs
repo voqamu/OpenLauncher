@@ -237,7 +237,7 @@ namespace OpenLauncher
         {
             var which = ScriptSets.ToSwitch(set.In(mods), enabled);
             var none = new List<ModFile>();
-            Change(enabled ? which : none, enabled ? none : which, done => L.T("Набор «") + set.Name + "» " + (enabled ? L.T("включён") : L.T("выключен")) + L.T(", изменено скриптов: ") + done + ".");
+            Change(enabled ? which : none, enabled ? none : which, done => (enabled ? L.T("Набор «{0}» включён, изменено скриптов: {1}.", set.Name, done) : L.T("Набор «{0}» выключен, изменено скриптов: {1}.", set.Name, done)));
         }
 
         private void EditSet(ScriptSet set)
@@ -245,7 +245,7 @@ namespace OpenLauncher
             var answer = AskSet(set, known.Sets);
             if (answer == null) return;
             var delete = answer.Files == null;
-            if (delete && !Confirm(L.T("Удалить набор «") + set.Name + L.T("»?\n\nСами скрипты останутся такими, как сейчас."))) return;
+            if (delete && !Confirm(L.T("Удалить набор «{0}»?\n\nСами скрипты останутся такими, как сейчас.", set.Name))) return;
             try
             {
                 ScriptSets.Update(launcher, game, g =>
@@ -255,7 +255,7 @@ namespace OpenLauncher
                     if (!delete) g.Sets.Insert(at >= 0 ? at : g.Sets.Count, answer);
                 });
                 Refresh();
-                Say(delete ? L.T("Набор «") + set.Name + L.T("» удалён, скрипты не изменились.") : L.T("Набор «") + answer.Name + L.T("» сохранён, скрипты не изменились."));
+                Say(delete ? L.T("Набор «{0}» удалён, скрипты не изменились.", set.Name) : L.T("Набор «{0}» сохранён, скрипты не изменились.", answer.Name));
             }
             catch (Exception e) { Refresh(); Say(L.T("Не удалось сохранить набор: ") + e.Message); }
         }
@@ -286,7 +286,7 @@ namespace OpenLauncher
 
         private void Delete(ModFile mod)
         {
-            if (!Confirm(L.T("Удалить «") + mod.Title + L.T("» в корзину?\n\nЕсли скрипт просто не нужен сейчас, его можно выключить."))) return;
+            if (!Confirm(L.T("Удалить «{0}» в корзину?\n\nЕсли скрипт просто не нужен сейчас, его можно выключить.", mod.Title))) return;
             var note = Remember();
             try
             {

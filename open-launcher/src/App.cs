@@ -19,7 +19,7 @@ using System.Windows.Threading;
 [assembly: AssemblyTitle("Open Launcher")]
 [assembly: AssemblyProduct("Open Launcher")]
 [assembly: AssemblyDescription("Неофициальный лаунчер Arizona RP и Rodina RP с открытым кодом")]
-[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)] // системные DLL берём только из папки Windows
 
@@ -33,7 +33,7 @@ namespace OpenLauncher
             SystemDlls.OnlyFromWindows();
             var folder = AppDomain.CurrentDomain.BaseDirectory;
             var saved = Path.Combine(folder, "settings.json");
-            L.Language = L.Choose(Settings.Load(saved).Language, System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, File.Exists(saved));
+            L.Language = L.Choose(Settings.Load(saved).Language, L.OfWindows(), File.Exists(saved));
             AppDomain.CurrentDomain.UnhandledException += (s, e) =>
             {
                 var error = e.ExceptionObject as Exception;
@@ -184,6 +184,7 @@ namespace OpenLauncher
             WireEvents();
             WireLanguage();
             WireBuilds();
+            WirePc();
             ShowNicks();
             ShowFolder(); // пока «Ищу игру...», сам поиск начнётся, когда окно появится
             ShowPlayText();
@@ -659,7 +660,7 @@ namespace OpenLauncher
             var moved = again || found == null || found.Game != state.Game;
             if (moved && found != null && (switching || checking)) return; // с прежней папкой как раз идёт работа, новую покажем в следующий раз
             found = state;
-            if (moved) ShowFolder();
+            if (moved) { ShowFolder(); var ignored = CheckPcAsync(false); }
             else { ShowPreload(); ShowModernCore(); ShowUpdateButtons(); ShowMods(); }
         }
 
@@ -1476,7 +1477,7 @@ namespace OpenLauncher
                     else Window.Close();
                 }
             }
-            catch (Exception e) { Say(L.T("Не удалось запустить игру: ") + e.Message + "."); }
+            catch (Exception e) { Say(L.T("Не удалось запустить игру: ") + (PcCheck.StartProblem(e) ?? e.Message.TrimEnd('.')) + "."); }
             finally { play.IsEnabled = true; ShowMods(); } // без скриптов раздел «Моды» показал бы, что MoonLoader не установлен
         }
 
@@ -1579,7 +1580,7 @@ namespace OpenLauncher
             try
             {
                 Shortcut.Create(Path.Combine(ShortcutFolder, name + ".lnk"), Assembly.GetExecutingAssembly().Location, QuickStart.Arguments(project, server, settings.Nick), folder, Path.Combine(game, Launch.GameExe));
-                Say(L.T("Ярлык «") + name + L.T("» создан на рабочем столе. Он сразу запускает игру с настройками лаунчера."));
+                Say(L.T("Ярлык «{0}» создан на рабочем столе. Он сразу запускает игру с настройками лаунчера.", name));
             }
             catch (Exception e) { Say(L.T("Не удалось создать ярлык: ") + e.Message); }
         }

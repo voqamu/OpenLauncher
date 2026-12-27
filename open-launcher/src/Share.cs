@@ -104,7 +104,9 @@ namespace OpenLauncher
 
         // ---------- Личное внутри скриптов ----------
 
-        private static readonly Regex Password = new Regex(@"(?:pass(?:word|wd)?|parol|пароль|pincode)\w*[""'\]]*\s*=\s*([""'])(?!\s*\1)[^""'\r\n]{3,64}\1", RegexOptions.IgnoreCase);
+        private static readonly Regex Password = new Regex(/*ru*/@"(?<![a-zа-я])(?:password|passwd|pass|parol|пароль|pincode)(?![a-zа-я])\w*[""'\]]*\s*=\s*([""'])(?!\s*\1)([^""'\r\n\\]{3,64})\1", RegexOptions.IgnoreCase);
+        // Так в библиотеках описывают поле с паролем и вход без пароля, самого пароля там нет.
+        private static readonly Regex NotPassword = new Regex(@"\A(string\d*|u?int\d*|bool\d*|float|number|password|anonymous.*)\z", RegexOptions.IgnoreCase);
         private static readonly Regex Token = new Regex(@"\b\d{8,10}:[A-Za-z0-9_-]{35}\b|discord(?:app)?\.com/api/webhooks/\d+/[\w-]{20,}|vk1\.a\.[\w-]{20,}");
 
         /// <summary>Что личное нашлось в файле. Пусто, если ничего.</summary>
@@ -116,7 +118,7 @@ namespace OpenLauncher
             var plain = System.IO.Path.GetExtension(path).Equals(".lua", StringComparison.OrdinalIgnoreCase);
             var text = plain ? Mods.Decode(bytes) : Encoding.GetEncoding(28591).GetString(bytes);
             if (Token.IsMatch(text)) return L.T("внутри ключ от бота или вебхука");
-            if (plain && Password.IsMatch(text)) return L.T("внутри есть что-то похожее на пароль");
+            if (plain && Password.Matches(text).Cast<Match>().Any(m => !NotPassword.IsMatch(m.Groups[2].Value))) return L.T("внутри есть что-то похожее на пароль");
             if (nicks.Any(n => n.Length >= 3 && Regex.IsMatch(text, @"(?<!\w)" + Regex.Escape(n) + @"(?!\w)"))) return L.T("внутри ваш ник");
             return "";
         }
@@ -147,7 +149,7 @@ namespace OpenLauncher
                 var shared = !script && (Is(parts[0], Mods.FolderName) || Is(target, MoonLoader.AsiName) || Is(target, "lua51.dll"));
                 if (shared && warning.Length == 0) { Add(libraries, target, path); continue; }
 
-                var kind = script ? ShareKind.Scripts : Is(parts[0], "modloader") ? ShareKind.Mods : IsCode(target) ? ShareKind.Plugins : ShareKind.GameFiles;
+                var kind = script ? ShareKind.Scripts : shared ? ShareKind.Libraries : Is(parts[0], "modloader") ? ShareKind.Mods : IsCode(target) ? ShareKind.Plugins : ShareKind.GameFiles;
                 var title = script ? parts[1] : kind == ShareKind.Mods && parts.Length > 2 && warning.Length == 0 ? parts[1] : target;
                 var item = plan.Items.FirstOrDefault(i => i.Kind == kind && Is(i.Title, title) && i.Warning == warning);
                 if (item == null) plan.Items.Add(item = new ShareItem { Kind = kind, Title = title, Chosen = warning.Length == 0, Warning = warning });

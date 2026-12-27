@@ -163,20 +163,20 @@ namespace OpenLauncher
 
         public static readonly GameOption[] All =
         {
-            new GameOption("-widescreen", /*ru*/"Широкий экран", /*ru*/"Правильные пропорции на широких мониторах", true),
-            new GameOption("-modern_scale", /*ru*/"Современный масштаб", /*ru*/"Новый режим масштабирования окна игры", true),
-            new GameOption("-x", /*ru*/"Автовход", /*ru*/"Автоматический вход в аккаунт, если он настроен в игре", false),
-            new GameOption("-auth_cef_enable", /*ru*/"Новая авторизация", /*ru*/"Новое окно входа на сервер", false),
-            new GameOption("-trees_new", /*ru*/"Новая графика", /*ru*/"Деревья и оружие из Arizona Future. Выключено: старые модели.\nФайлы скачиваются с сервера Arizona один раз, до 54 МБ", false),
-            new GameOption("-enable_grass", /*ru*/"Трава", /*ru*/"Включает траву, нагружает видеокарту", false),
-            new GameOption("-allow_hdr", "HDR", /*ru*/"Для мониторов с поддержкой HDR", false),
-            new GameOption("-ldo", /*ru*/"Предзагрузка", /*ru*/"Загружает ресурсы заранее, нужно больше памяти", false),
-            new GameOption("-t", /*ru*/"Слабый ПК", /*ru*/"Облегчённый режим для слабых компьютеров", false),
-            new GameOption("-16bpp", /*ru*/"Низкое качество цвета", /*ru*/"16-битный цвет для старых видеокарт", false),
-            new GameOption("-old_window", /*ru*/"Старое окно", /*ru*/"Прежний режим окна игры", false),
-            new GameOption("-offcef", /*ru*/"Отключить CEF", /*ru*/"Выключает браузерный интерфейс. Часть меню сервера может не работать", false),
-            new GameOption("-show_dialog_ids", /*ru*/"ID диалогов", /*ru*/"Показывает номера диалогов, полезно авторам скриптов", false),
-            new GameOption("-use_d3dx9_43", /*ru*/"D3DX9 43 вместо 25", /*ru*/"Более новая библиотека DirectX 9", false)
+            new GameOption("-widescreen", /*L*/"Широкий экран", /*L*/"Правильные пропорции на широких мониторах", true),
+            new GameOption("-modern_scale", /*L*/"Современный масштаб", /*L*/"Новый режим масштабирования окна игры", true),
+            new GameOption("-x", /*L*/"Автовход", /*L*/"Автоматический вход в аккаунт, если он настроен в игре", false),
+            new GameOption("-auth_cef_enable", /*L*/"Новая авторизация", /*L*/"Новое окно входа на сервер", false),
+            new GameOption("-trees_new", /*L*/"Новая графика", /*L*/"Деревья и оружие из Arizona Future. Выключено: старые модели.\nФайлы скачиваются с сервера Arizona один раз, до 54 МБ", false),
+            new GameOption("-enable_grass", /*L*/"Трава", /*L*/"Включает траву, нагружает видеокарту", false),
+            new GameOption("-allow_hdr", "HDR", /*L*/"Для мониторов с поддержкой HDR", false),
+            new GameOption("-ldo", /*L*/"Предзагрузка", /*L*/"Загружает ресурсы заранее, нужно больше памяти", false),
+            new GameOption("-t", /*L*/"Слабый ПК", /*L*/"Облегчённый режим для слабых компьютеров", false),
+            new GameOption("-16bpp", /*L*/"Низкое качество цвета", /*L*/"16-битный цвет для старых видеокарт", false),
+            new GameOption("-old_window", /*L*/"Старое окно", /*L*/"Прежний режим окна игры", false),
+            new GameOption("-offcef", /*L*/"Отключить CEF", /*L*/"Выключает браузерный интерфейс. Часть меню сервера может не работать", false),
+            new GameOption("-show_dialog_ids", /*L*/"ID диалогов", /*L*/"Показывает номера диалогов, полезно авторам скриптов", false),
+            new GameOption("-use_d3dx9_43", /*L*/"D3DX9 43 вместо 25", /*L*/"Более новая библиотека DirectX 9", false)
         };
     }
 
@@ -196,9 +196,9 @@ namespace OpenLauncher
 
         private static readonly Dictionary<string, string> Risky = new Dictionary<string, string>
         {
-            { "-remote-debugging-port", /*ru*/"открывает интерфейсы игры другим программам на этом компьютере" },
-            { "-cef_local_browser_url", /*ru*/"подменяет адрес интерфейсов игры, где вводят и пароль" },
-            { "-test_crash", /*ru*/"роняет игру по F12" }
+            { "-remote-debugging-port", /*L*/"открывает интерфейсы игры другим программам на этом компьютере" },
+            { "-cef_local_browser_url", /*L*/"подменяет адрес интерфейсов игры, где вводят и пароль" },
+            { "-test_crash", /*L*/"роняет игру по F12" }
         };
 
         public static string[] Split(string text)
@@ -216,17 +216,17 @@ namespace OpenLauncher
             {
                 if (!part.StartsWith("-"))
                 {
-                    if (!afterName) return "«" + part + L.T("»: параметр начинается с дефиса, а значение пишется сразу после него");
-                    if (!Value.IsMatch(part)) return "«" + part + L.T("»: в значении можно только латинские буквы, цифры и знаки . , : / _ -");
+                    if (!afterName) return L.T("«{0}»: параметр начинается с дефиса, а значение пишется сразу после него", part);
+                    if (!Value.IsMatch(part)) return L.T("«{0}»: в значении можно только латинские буквы, цифры и знаки . , : / _ -", part);
                     afterName = false;
                     continue;
                 }
-                if (!Name.IsMatch(part)) return "«" + part + L.T("»: можно только латинские буквы, цифры, дефис и _, значение пишется после = или пробела");
+                if (!Name.IsMatch(part)) return L.T("«{0}»: можно только латинские буквы, цифры, дефис и _, значение пишется после = или пробела", part);
                 var name = Key(part);
                 if (name == "-z") return L.T("пароль здесь хранился бы открытым текстом, поэтому -z не принимается");
                 if (Own.Contains(name)) return part + L.T(" лаунчер задаёт сам");
                 var option = GameOption.All.FirstOrDefault(o => o.Flag == name);
-                if (option != null) return L.T("для ") + part + L.T(" есть переключатель «") + option.Title + "»";
+                if (option != null) return L.T("для {0} есть переключатель «{1}»", part, option.Title);
                 if (!seen.Add(name)) return part + L.T(" указан дважды");
                 afterName = !part.Contains("=");
             }
@@ -253,7 +253,7 @@ namespace OpenLauncher
     /// </summary>
     public static class Cdn
     {
-        public static readonly string[] Kinds = { /*ru*/"Ресурсы", /*ru*/"Звук", "API" };
+        public static readonly string[] Kinds = { /*L*/"Ресурсы", /*L*/"Звук", "API" };
 
         public static string Argument(IList<bool> reserve)
         {
@@ -299,6 +299,9 @@ namespace OpenLauncher
 
         /// <summary>Версия лаунчера, о которой игрок попросил не напоминать.</summary>
         public string HiddenLauncher { get; set; }
+
+        /// <summary>Проблемы компьютера, о которых игрок попросил не напоминать, см. PcCheck.Signature.</summary>
+        public string HiddenPc { get; set; }
 
         /// <summary>Отличия, о которых игрок попросил не напоминать: проект и отпечаток из FileReport.</summary>
         public Dictionary<string, string> HiddenUpdates { get; set; }

@@ -5,7 +5,7 @@
 //      В файлах .xaml ничего особенного не нужно, русский текст там переводится сам при открытии окна.
 //   2. Добавить перевод в English.cs: та же русская строка и английская.
 // Если перевод забыт, игрок увидит русский текст, а test.cmd назовёт пропущенную строку.
-// Русский текст, который переводить не нужно, помечается /*ru*/ перед кавычкой.
+// Перед текстом, который переводится позже, там, где его показывают, стоит /*L*/, а перед тем, что переводить не нужно, /*ru*/.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -28,14 +28,20 @@ namespace OpenLauncher
 
         public static CultureInfo Culture { get { return CultureInfo.GetCultureInfo(IsEnglish ? "en-GB" : "ru-RU"); } }
 
-        /// <summary>Выбор игрока, а если его ещё не было, язык Windows.</summary>
+        /// <summary>Выбор игрока, а если его ещё не было, по настройкам Windows.</summary>
         /// <param name="saved">Из настроек, может быть null.</param>
-        /// <param name="windows">Двухбуквенный язык Windows.</param>
+        /// <param name="windows">Двухбуквенные языки из настроек Windows. Достаточно одного подходящего: у многих Windows на английском, а сами они читают по-русски.</param>
         /// <param name="used">Лаунчером уже пользовались: до версии 1.5 он был только на русском, поэтому сам язык не меняется.</param>
-        public static string Choose(string saved, string windows, bool used)
+        public static string Choose(string saved, IEnumerable<string> windows, bool used)
         {
             if (saved == Russian || saved == English) return saved;
-            return used || ReadRussian.Contains(windows) ? Russian : English;
+            return used || windows.Any(ReadRussian.Contains) ? Russian : English;
+        }
+
+        /// <summary>Язык окон Windows, формат дат и язык для старых программ: 1251 это кириллица.</summary>
+        public static string[] OfWindows()
+        {
+            return new[] { CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, CultureInfo.CurrentCulture.TwoLetterISOLanguageName, System.Text.Encoding.Default.CodePage == 1251 ? Russian : "" };
         }
 
         public static string T(string russian)

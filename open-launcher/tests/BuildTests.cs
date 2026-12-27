@@ -169,10 +169,136 @@ static partial class Tests
         Check("файл друга не заменяет плагин самой игры", Throws(() => Share.Place(replace, fresh, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "evil.asi" }, n => { })) && !File.Exists(Path.Combine(fresh, "evil.asi")));
     }
 
+    static void SecretsInScripts(string dir)
+    {
+        var f = Path.Combine(dir, "секрет.lua");
+        Func<string, string> look = text => { File.WriteAllText(f, text); return Share.Secret(f, new[] { "Test_Player" }); };
+        foreach (var bad in new[] { "password = 'qwerty'", "cfg['pass'] = \"abc123\"", "local my_password=\"x1y2z3\"", "Password1 = 'secret'", "ini.main.pass = '12345'", "пароль = 'слово'", "https://discord.com/api/webhooks/123456/aaaaaaaaaaaaaaaaaaaaaaaaa", "nick = 'Test_Player'" })
+            Check("личное найдено: " + bad, look(bad).Length > 0);
+        foreach (var good in new[] { "PASSPORT = \"\\xef\\x96\\xab\"", "['PASSPORT'] = 'passport'", "{password = 'string32'}", "_M.PASSWORD = \"anonymous@anonymous.org\"", "password = ''", "compass = 'north'", "bypass = 'yes'", "passenger = 'seat'", "if password == input then", "Test_Players" })
+            Check("ложной тревоги нет: " + good, look(good).Length == 0, look(good));
+    }
+
+    // ---------- Проверка компьютера ----------
+
+    /// <summary>Самый простой 32-битный файл программы, которому нужны эти библиотеки.</summary>
+    static byte[] Program32(params string[] needs)
+    {
+        var b = new byte[4096];
+        Action<int, uint> u32 = (at, v) => BitConverter.GetBytes(v).CopyTo(b, at);
+        Action<int, ushort> u16 = (at, v) => BitConverter.GetBytes(v).CopyTo(b, at);
+        u16(0, 0x5A4D); u32(0x3C, 0x80); u32(0x80, 0x4550); u16(0x84, 0x14C); u16(0x86, 1); u16(0x94, 224);
+        u32(0x98 + 104, 0x1000);
+        var section = 0x98 + 224; u32(section + 8, 0xC00); u32(section + 12, 0x1000); u32(section + 16, 0xC00); u32(section + 20, 0x400);
+        var text = 0x400 + (needs.Length + 1) * 20;
+        for (var i = 0; i < needs.Length; i++) { u32(0x400 + i * 20 + 12, (uint)(0x1000 + text - 0x400)); Encoding.ASCII.GetBytes(needs[i]).CopyTo(b, text); text += needs[i].Length + 1; }
+        return b;
+    }
+
+    static void PcChecks(string dir)
+    {
+        var game = Path.Combine(dir, @"пк\arizona"); var home = Path.Combine(dir, @"пк\launcher"); Directory.CreateDirectory(game); Directory.CreateDirectory(home);
+        Action<string, byte[]> put = (n, b) => File.WriteAllBytes(Path.Combine(game, n), b);
+        var windows = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "kernel32.dll", "d3dx9_25.dll", "msvcp140.dll" };
+        Func<PcFacts> facts = () => new PcFacts { Game = game, Launcher = home, Free = p => 50000000000, InWindows = windows.Contains, Antiviruses = new List<string> { "Тестовый" } };
+        Func<PcFacts, string> bad = x => string.Join("|", PcCheck.Run(x).Where(f => f.Bad).Select(f => f.Title));
+        put("gta_sa.exe", Program32("KERNEL32.dll", "own.dll", "api-ms-win-crt-heap-l1-1-0.dll")); put("own.dll", Program32("d3dx9_25.dll"));
+        Check("пк: импорт читается", PcCheck.Imports(Path.Combine(game, "gta_sa.exe")).SequenceEqual(new[] { "KERNEL32.dll", "own.dll", "api-ms-win-crt-heap-l1-1-0.dll" }));
+        Check("пк: всё в порядке", bad(facts()) == "" && PcCheck.Run(facts()).Count == 3, bad(facts()));
+        windows.Remove("d3dx9_25.dll");
+        var found = PcCheck.Run(facts()).First();
+        Check("пк: библиотека, нужная библиотеке игры", found.Bad && found.Title.Contains("DirectX") && found.Text.Contains("d3dx9_25.dll") && found.Link == PcCheck.DirectXPage, found.Title);
+        windows.Add("d3dx9_25.dll"); put("plugin.asi", Program32("vcruntime140.dll"));
+        found = PcCheck.Run(facts()).First();
+        Check("пк: плагин без библиотеки игру не останавливает", bad(facts()) == "" && found.Level == PcLevel.Note && found.Text.Contains("plugin.asi") && found.Title.Contains("2015"), found.Title);
+        File.Delete(Path.Combine(game, "plugin.asi"));
+        foreach (var junk in new[] { new byte[0], new byte[] { 0x4D, 0x5A }, Enumerable.Repeat((byte)0xFF, 500).ToArray(), Encoding.ASCII.GetBytes("MZ" + new string('x', 300)) })
+        {
+            put("junk.dll", junk);
+            Check("пк: испорченный файл не мешает, " + junk.Length, PcCheck.Imports(Path.Combine(game, "junk.dll")).Count == 0);
+        }
+        var broken = Program32("a.dll"); for (var i = 0x400; i < 0x414; i++) broken[i] = 0xFF; put("junk.dll", broken);
+        Check("пк: испорченный импорт", PcCheck.Imports(Path.Combine(game, "junk.dll")).Count == 0);
+        foreach (var c in new[] { "msvcr100.dll=2010", "MSVCP120.dll=2013", "mfc90u.dll=2008", "vcruntime140_1.dll=2015", "xinput1_3.dll=DirectX", "MF.dll=Media" })
+            Check("пк: компонент " + c, (PcCheck.ComponentOf(c.Split('=')[0]) ?? "").Contains(c.Split('=')[1]));
+        Check("пк: незнакомая библиотека", PcCheck.ComponentOf("own.dll") == null);
+
+        var x1 = facts(); x1.Free = p => 100000000;
+        Check("пк: мало места, сказано один раз", bad(x1).Split('|').Length == 1 && bad(x1).Contains("100"), bad(x1));
+        x1.Free = p => -1; Check("пк: место узнать не удалось, тревоги нет", bad(x1) == "");
+        x1 = facts(); x1.Game = null; x1.Free = p => 5000000000; Check("пк: на загрузку игры не хватит", bad(x1).Length > 0);
+
+        var guarded = facts(); var gone = Path.Combine(game, "MoonLoader.asi");
+        guarded.Guard.Add(new GuardRecord { Path = gone });
+        Check("пк: антивирус убрал файл", bad(guarded).Contains("MoonLoader.asi"));
+        var sign = PcCheck.Signature(PcCheck.Run(guarded));
+        put("MoonLoader.asi", new byte[1]); Check("пк: файл вернули, тревоги нет", bad(guarded) == "" && sign != PcCheck.Signature(PcCheck.Run(guarded)));
+        guarded = facts(); guarded.Files = new List<GameFile> { new GameFile { Target = "samp.dll" }, new GameFile { Target = "нет.txt" }, new GameFile { Target = "own.dll" } };
+        Check("пк: пропала библиотека игры", bad(guarded).Contains("samp.dll") && !bad(guarded).Contains("нет.txt") && PcCheck.Run(guarded).First().Text.Contains("Тестовый"), bad(guarded));
+
+        Func<string, string, string> xml = (name, value) => "<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><EventData><Data Name='" + name + "'>" + value + "</Data></EventData></Event>";
+        var folders = new List<string> { @"C:\Games\arizona" };
+        var r = PcCheck.ParseGuard(1117, xml("Path", @"file:_C:\Games\arizona\a.asi; file:_C:\Личное\secret.exe; containerfile:_C:\Games\arizona\b.zip; file:_C:\Games\arizona\b.zip->x.lua; file:_C:\Games\arizona2\c.asi"), folders);
+        Check("пк: из журнала берётся только своё", string.Join("|", r.Select(g => g.Path)) == @"C:\Games\arizona\a.asi|C:\Games\arizona\b.zip", string.Join("|", r.Select(g => g.Path)));
+        Check("пк: защищённые папки", PcCheck.ParseGuard(1123, xml("Process Name", @"C:\Games\arizona\gta_sa.exe"), folders).Single().Folder && PcCheck.ParseGuard(1123, xml("Process Name", @"C:\other.exe"), folders).Count == 0);
+        Check("пк: отказ Windows объяснён", PcCheck.StartProblem(new System.ComponentModel.Win32Exception(225)).Contains("антивирус") && PcCheck.StartProblem(new System.ComponentModel.Win32Exception(2)) == null && PcCheck.StartProblem(new IOException()) == null);
+
+        var run = new GameRun { Project = "arizona", StartedTicks = DateTime.UtcNow.AddSeconds(-3).Ticks, ProcessId = 1 };
+        var crash = CrashReader.Read(run, game, 0xC0000135, DateTime.UtcNow, null, null);
+        Check("пк: вылет без библиотеки ведёт к проверке", crash.Kind == EndKind.Crash && !crash.CanSkipScripts && crash.Advice[0].Contains("Проверить компьютер"), crash.Verdict);
+    }
+
     static void Languages()
     {
-        Check("язык: выбор игрока важнее", L.Choose("en", "ru", true) == "en" && L.Choose("ru", "en", false) == "ru");
-        Check("язык: у прежних игроков остаётся русский", L.Choose(null, "en", true) == "ru" && L.Choose("??", "de", true) == "ru");
-        Check("язык: у новых по языку Windows", L.Choose(null, "ru", false) == "ru" && L.Choose(null, "uk", false) == "ru" && L.Choose(null, "en", false) == "en" && L.Choose(null, "de", false) == "en");
+        Check("язык: выбор игрока важнее", L.Choose("en", new[] { "ru" }, true) == "en" && L.Choose("ru", new[] { "en" }, false) == "ru");
+        Check("язык: у прежних игроков остаётся русский", L.Choose(null, new[] { "en" }, true) == "ru" && L.Choose("??", new[] { "de" }, true) == "ru");
+        Check("язык: у новых по языку Windows", L.Choose(null, new[] { "ru" }, false) == "ru" && L.Choose(null, new[] { "uk" }, false) == "ru" && L.Choose(null, new[] { "en" }, false) == "en" && L.Choose(null, new[] { "de" }, false) == "en" && L.Choose(null, new[] { "en", "en", "" }, false) == "en");
+        Check("язык: Windows на английском, но с кириллицей", L.Choose(null, new[] { "en", "en", "ru" }, false) == "ru" && L.OfWindows().Length == 3);
+        Translations();
+        try
+        {
+            L.Language = L.English;
+            Check("язык: перевод и подстановка", L.T("Свободно {0}.", 5) == "5 free." && L.T("такой строки нет") == "такой строки нет" && GameOption.All[0].Title == "Widescreen", L.T("Свободно {0}.", 5));
+            var q = Question.Parse(L.T("Удалить набор «{0}»?\n\nСами скрипты останутся такими, как сейчас.", "Farm"));
+            Check("язык: вопрос на английском", q.Title == "Delete the set “Farm”?" && q.Yes == "Delete" && q.No == "Cancel", q.Yes + "/" + q.No);
+            q = Question.Parse(L.T("Игра уже запущена. Запустить ещё одну копию?"));
+            Check("язык: вопрос в конце на английском", q.Yes == "Launch" && q.No == "Cancel", q.Yes);
+        }
+        finally { L.Language = L.Russian; }
+    }
+
+    private static readonly Regex Cyrillic = new Regex("[А-Яа-яЁё]");
+
+    /// <summary>Каждая русская надпись в коде и разметке либо переведена, либо помечена. Лишних переводов нет.</summary>
+    static void Translations()
+    {
+        var src = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\..\src"));
+        var used = new HashSet<string>();
+        var bare = new List<string>();
+        foreach (var path in Directory.GetFiles(src, "*.cs").Where(f => !f.EndsWith("Texts.cs") && !f.EndsWith("English.cs")))
+        {
+            var text = File.ReadAllText(path);
+            foreach (Match m in Regex.Matches(text, @"//[^\n]*|/\*(?!L\*/|ru\*/).*?\*/|'(?:[^'\\\n]|\\.)+'|(?<mark>L\.T\(|/\*L\*/|/\*ru\*/|\[assembly: \w+\()?(?<text>@""(?:[^""]|"""")*""|""(?:[^""\\\n]|\\.)*"")", RegexOptions.Singleline))
+            {
+                var literal = m.Groups["text"].Value;
+                if (!Cyrillic.IsMatch(literal)) continue;
+                var mark = m.Groups["mark"].Value;
+                if (mark.Length == 0) bare.Add(Path.GetFileName(path) + ": " + literal);
+                else if (mark == "L.T(" || mark == "/*L*/") used.Add(literal[0] == '@' ? literal.Substring(2, literal.Length - 3).Replace("\"\"", "\"") : Regex.Unescape(literal.Substring(1, literal.Length - 2)));
+            }
+        }
+        foreach (var path in Directory.GetFiles(src, "*.xaml"))
+        {
+            var file = new System.Xml.XmlDocument(); file.Load(path);
+            foreach (System.Xml.XmlNode n in file.SelectNodes("//@* | //text()")) if (Cyrillic.IsMatch(n.Value)) used.Add(n.Value);
+        }
+        Check("перевод: весь русский текст идёт через L.T", bare.Count == 0, string.Join(" | ", bare.Take(20)));
+        var missing = used.Where(t => !EnglishTexts.All.ContainsKey(t)).ToList();
+        Check("перевод: ничего не пропущено", missing.Count == 0, missing.Count + ": " + string.Join(" | ", missing.Take(40)));
+        var extra = EnglishTexts.All.Keys.Where(t => !used.Contains(t)).ToList();
+        Check("перевод: лишнего нет", extra.Count == 0, string.Join(" | ", extra.Take(40)));
+        Func<string, string> places = t => string.Join(",", Regex.Matches(t, @"\{\d[^}]*\}").Cast<Match>().Select(m => m.Value).Distinct().OrderBy(x => x, StringComparer.Ordinal));
+        var wrong = EnglishTexts.All.Where(t => t.Key != "Русский" && (Cyrillic.IsMatch(t.Value) || places(t.Key) != places(t.Value) || t.Value.Length == 0 || char.IsWhiteSpace(t.Key[0]) != char.IsWhiteSpace(t.Value[0]) || char.IsWhiteSpace(t.Key.Last()) != char.IsWhiteSpace(t.Value.Last()))).Select(t => t.Value).ToList();
+        Check("перевод: числа и пробелы на своих местах", wrong.Count == 0, string.Join(" | ", wrong.Take(20)));
     }
 }

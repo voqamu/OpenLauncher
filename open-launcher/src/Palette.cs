@@ -88,13 +88,13 @@ namespace OpenLauncher
     {
         public const string Sky = "sky", Server = "server", Load = "load", Own = "own";
         public static readonly string[] All = { Sky, Server, Load, Own };
-        public static readonly string[] Titles = { /*ru*/"Небо", /*ru*/"Сервер", /*ru*/"Загрузка", /*ru*/"Свой цвет" };
+        public static readonly string[] Titles = { /*L*/"Небо", /*L*/"Сервер", /*L*/"Загрузка", /*L*/"Свой цвет" };
         public static readonly string[] Hints =
         {
-            /*ru*/"Панель запуска показывает небо по часам компьютера, цвет окна идёт следом",
-            /*ru*/"У каждого сервера свой цвет",
-            /*ru*/"Панель заполняется, как бак: чем больше игроков, тем выше уровень и горячее цвет",
-            /*ru*/"Один из пяти цветов ниже"
+            /*L*/"Панель запуска показывает небо по часам компьютера, цвет окна идёт следом",
+            /*L*/"У каждого сервера свой цвет",
+            /*L*/"Панель заполняется, как бак: чем больше игроков, тем выше уровень и горячее цвет",
+            /*L*/"Один из пяти цветов ниже"
         };
         public static readonly string[] Accents = { "#FF8A3D", "#4CC38A", "#5AA9FF", "#C58BFF", "#FF7A9A" };
 

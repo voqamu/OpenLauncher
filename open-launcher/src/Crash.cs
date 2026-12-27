@@ -181,7 +181,8 @@ namespace OpenLauncher
             if (scripts != null) report.Facts.AddRange(scripts.Facts(moment, NearSeconds));
             if (run.NoScripts) report.Facts.Add(L.T("Скрипты в этот раз были выключены, значит, дело не в них."));
             if (run.Shared) report.Facts.Add(L.T("Одновременно работала ещё одна игра. Журналы у них общие, поэтому в разбор не вошли."));
-            Decide(report, module == null ? "" : Path.GetFileName(module), place, suspect, broken, ModernCoreIn(game));
+            if (PcCheck.IsLibraryCode(code)) NotStarted(report);
+            else Decide(report, module == null ? "" : Path.GetFileName(module), place, suspect, broken, ModernCoreIn(game));
             return report;
         }
 
@@ -232,6 +233,15 @@ namespace OpenLauncher
             try { return ModernCore.Installed(game).Count > 0; }
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }
+        }
+
+        /// <summary>До скриптов и видеокарты дело не дошло: Windows не смогла собрать программу целиком.</summary>
+        private static void NotStarted(CrashReport report)
+        {
+            report.CanSkipScripts = false;
+            report.Verdict = L.T("Игра не смогла запуститься: Windows не нашла нужную библиотеку или она повреждена.");
+            report.Advice.Add(L.T("Откройте раздел «Файлы игры» и нажмите «Проверить компьютер»: лаунчер покажет, чего не хватает."));
+            report.Advice.Add(L.T("Нажмите «Починить» в разделе «Файлы игры»: лаунчер проверит файлы игры и заменит повреждённые."));
         }
 
         /// <param name="broken">Игра загрузила свои данные не полностью.</param>
@@ -337,6 +347,8 @@ namespace OpenLauncher
         {
             switch (code)
             {
+                case "c0000135": return L.T(" (не найдена библиотека)");
+                case "c000007b": return L.T(" (библиотека повреждена или не той разрядности)");
                 case "c0000005": return L.T(" (обращение к чужой памяти)");
                 case "c0000017": return L.T(" (не хватило памяти)");
                 case "c00000fd": return L.T(" (переполнение стека)");
