@@ -1,0 +1,756 @@
+// Вся логика лаунчера без интерфейса: серверы, параметры запуска, настройки, проверка файлов.
+// Код рассчитан на компилятор C# 5, который уже есть в Windows (см. build.cmd).
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+namespace OpenLauncher
+{
+    /// <summary>Игровой проект: откуда брать список серверов и с каким флагом запускать игру.</summary>
+    public sealed class Project
+    {
+        public string Id, Title, Flag, ServersUrl, FilesUrl;
+
+        /// <summary>Набор MoonLoader из раздела «Моды» официального лаунчера: список файлов и сами файлы. См. ModSet.cs.</summary>
+        public string ModListUrl, ModFilesUrl;
+
+        /// <summary>Папка с самими файлами игры лежит рядом со списком: game.json и game/.</summary>
+        public string DownloadUrl { get { return FilesUrl.Substring(0, FilesUrl.LastIndexOf('.')) + "/"; } }
+
+        // Это все адреса, к которым обращается лаунчер, ещё два ниже, в PluginRelease, и библиотека arizona-events в LibrarySetup.cs и выпуски самого лаунчера в SelfUpdate.cs. Других в программе нет.
+        public static readonly Project[] All =
+        {
+            new Project
+            {
+                Id = "arizona", Title = "Arizona", Flag = "-arizona",
+                ServersUrl = "https://arizona-ping.react.group/desktop/ping/Arizona/ping.json",
+                FilesUrl = "https://arz-pc.react-group.tech/release/game.json",
+                ModListUrl = "https://api-samp.arizona-five.com/launcher/mods/arizona/1", ModFilesUrl = "https://arz-pc.react-group.tech/resource/mods/1/"
+            },
+            new Project
+            {
+                Id = "rodina", Title = "Rodina", Flag = "-rodina",
+                ServersUrl = "https://arizona-ping.react.group/desktop/ping/Rodina/ping.json",
+                FilesUrl = "https://rod-pc.react-group.tech/release/game.json",
+                ModListUrl = "https://api-samp.arizona-five.com/launcher/mods/rodina/1", ModFilesUrl = "https://rod-pc.react-group.tech/resource/mods/1/"
+            }
+        };
+
+        public static Project ById(string id)
+        {
+            return All.FirstOrDefault(p => p.Id == id) ?? All[0];
+        }
+    }
+
+    /// <summary>
+    /// Сторонний плагин, который лаунчер скачивает по просьбе игрока. Версия и суммы записаны здесь намеренно:
+    /// новая сборка не попадёт в игру, пока её не проверят и не поменяют эти строки.
+    /// </summary>
+    public sealed class PluginRelease
+    {
+        public string Version, Url, Sha256, FileName, FileSha256;
+        public long Size;
+
+        public static PluginRelease ModernCore = new PluginRelease
+        {
+            Version = "1.4 beta",
+            Url = "https://github.com/xKumorio/ModernCore/releases/download/v1.4/ModernCore.zip",
+            Size = 969191,
+            Sha256 = "a96e14f9108a734eb8862f3358924d57272ceff4b8bbef73fe73975382978198",
+            FileName = "ModernCore(tg @softik_inquisitor).asi",
+            FileSha256 = "dde211b56237d0a51c7bc0df56691a4299643917a5bcaf578ee1fc7f7a2bc928"
+        };
+
+        public static PluginRelease MoonLoader = new PluginRelease
+        {
+            Version = "026.5 beta",
+            Url = "https://www.blast.hk/moonloader/files/moonloader-026.zip",
+            Size = 1930588,
+            Sha256 = "21d55eeefe4c7bb9962a879c0f64ba28c564bc36a330fd282dcd46c8b7280d9f",
+            FileName = "MoonLoader.asi",
+            FileSha256 = "2dde661ed1954f242ac76e8c5dc30aee77541910edb30fe7133893b90aa1da3f"
+        };
+    }
+
+    public sealed class Server : INotifyPropertyChanged
+    {
+        public int Number { get; set; }
+        public string Name { get; set; }
+        public string Host { get; set; }
+        public int Port { get; set; }
+        public int Online { get; set; }
+        public int MaxPlayers { get; set; }
+        public int Queue { get; set; }
+        public bool Favorite { get; set; }
+
+        // Готовые подписи для списка в окне.
+        public string Star { get { return Favorite ? "★" : "☆"; } }
+        public string OnlineText { get { return Online + " / " + MaxPlayers; } }
+        public string QueueText { get { return Queue > 0 ? "очередь " + Queue : ""; } }
+
+        // Пинг приходит позже остального, поэтому список узнаёт о нём отдельно.
+        public event PropertyChangedEventHandler PropertyChanged;
+        private long? ping;
+        private bool pingKnown;
+        public string PingText { get { return !pingKnown ? "" : ping == null ? "—" : ping + " мс"; } }
+        public string PingHint { get { return !pingKnown ? "Пинг измеряется" : ping == null ? "Сервер не ответил на ping" : "Пинг до сервера"; } }
+
+        public void SetPing(long? ms)
+        {
+            ping = ms;
+            pingKnown = true;
+            PingChanged();
+        }
+
+        /// <summary>Берёт прежний пинг, пока не измерен новый, чтобы колонка не мигала при каждом обновлении онлайна.</summary>
+        public void CopyPing(Server old)
+        {
+            if (old == null || !old.pingKnown) return;
+            SetPing(old.ping);
+        }
+
+        private void PingChanged()
+        {
+            if (PropertyChanged == null) return;
+            PropertyChanged(this, new PropertyChangedEventArgs("PingText"));
+            PropertyChanged(this, new PropertyChangedEventArgs("PingHint"));
+        }
+    }
+
+    /// <summary>Переключатель в окне, который добавляет игре один параметр запуска.</summary>
+    public sealed class GameOption
+    {
+        public string Flag { get; private set; }
+        public string Title { get; private set; }
+        public string Hint { get; private set; }
+        public bool Default { get; private set; }
+
+        private GameOption(string flag, string title, string hint, bool def)
+        {
+            Flag = flag; Title = title; Hint = hint; Default = def;
+        }
+
+        public static readonly GameOption[] All =
+        {
+            new GameOption("-widescreen", "Широкий экран", "Правильные пропорции на широких мониторах", true),
+            new GameOption("-modern_scale", "Современный масштаб", "Новый режим масштабирования окна игры", true),
+            new GameOption("-x", "Автовход", "Автоматический вход в аккаунт, если он настроен в игре", false),
+            new GameOption("-auth_cef_enable", "Новая авторизация", "Новое окно входа на сервер", false),
+            new GameOption("-trees_new", "Новая графика", "Деревья и оружие из Arizona Future. Выключено: старые модели.\nФайлы скачиваются с сервера Arizona один раз, до 54 МБ", false),
+            new GameOption("-enable_grass", "Трава", "Включает траву, нагружает видеокарту", false),
+            new GameOption("-allow_hdr", "HDR", "Для мониторов с поддержкой HDR", false),
+            new GameOption("-ldo", "Предзагрузка", "Загружает ресурсы заранее, нужно больше памяти", false),
+            new GameOption("-t", "Слабый ПК", "Облегчённый режим для слабых компьютеров", false),
+            new GameOption("-16bpp", "Низкое качество цвета", "16-битный цвет для старых видеокарт", false),
+            new GameOption("-old_window", "Старое окно", "Прежний режим окна игры", false),
+            new GameOption("-offcef", "Отключить CEF", "Выключает браузерный интерфейс. Часть меню сервера может не работать", false),
+            new GameOption("-show_dialog_ids", "ID диалогов", "Показывает номера диалогов, полезно авторам скриптов", false),
+            new GameOption("-use_d3dx9_43", "D3DX9 43 вместо 25", "Более новая библиотека DirectX 9", false)
+        };
+    }
+
+    /// <summary>
+    /// Параметры, которые игрок вписал сам. Понимает ли их игра, лаунчер не знает,
+    /// поэтому проверяет только запись и то, что они не спорят с его собственными настройками.
+    /// </summary>
+    public static class ExtraArguments
+    {
+        public const int MaxLength = 400;
+        // Кавычек и других знаков, которые могли бы разорвать командную строку, здесь нет.
+        private static readonly Regex Name = new Regex(@"\A--?[A-Za-z][A-Za-z0-9_-]*(=[A-Za-z0-9_.,:/-]+)?\z");
+        private static readonly Regex Value = new Regex(@"\A[A-Za-z0-9_.,:/][A-Za-z0-9_.,:/-]*\z");
+
+        // Эти параметры лаунчер передаёт сам.
+        private static readonly string[] Own = { "-c", "-h", "-p", "-n", "-mem", "-window", "-cdn", "-arizona", "-rodina", "-village" };
+
+        private static readonly Dictionary<string, string> Risky = new Dictionary<string, string>
+        {
+            { "-remote-debugging-port", "открывает интерфейсы игры другим программам на этом компьютере" },
+            { "-cef_local_browser_url", "подменяет адрес интерфейсов игры, где вводят и пароль" },
+            { "-test_crash", "роняет игру по F12" }
+        };
+
+        public static string[] Split(string text)
+        {
+            return (text ?? "").Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        /// <summary>Что не так с записью. null, если всё в порядке.</summary>
+        public static string Error(string text)
+        {
+            if ((text ?? "").Length > MaxLength) return "слишком длинно, не больше " + MaxLength + " знаков";
+            var seen = new HashSet<string>();
+            var afterName = false;
+            foreach (var part in Split(text))
+            {
+                if (!part.StartsWith("-"))
+                {
+                    if (!afterName) return "«" + part + "»: параметр начинается с дефиса, а значение пишется сразу после него";
+                    if (!Value.IsMatch(part)) return "«" + part + "»: в значении можно только латинские буквы, цифры и знаки . , : / _ -";
+                    afterName = false;
+                    continue;
+                }
+                if (!Name.IsMatch(part)) return "«" + part + "»: можно только латинские буквы, цифры, дефис и _, значение пишется после = или пробела";
+                var name = Key(part);
+                if (name == "-z") return "пароль здесь хранился бы открытым текстом, поэтому -z не принимается";
+                if (Own.Contains(name)) return part + " лаунчер задаёт сам";
+                var option = GameOption.All.FirstOrDefault(o => o.Flag == name);
+                if (option != null) return "для " + part + " есть переключатель «" + option.Title + "»";
+                if (!seen.Add(name)) return part + " указан дважды";
+                afterName = !part.Contains("=");
+            }
+            return null;
+        }
+
+        /// <summary>Предупреждение об опасном параметре. Запускать игру с ним можно. null, если таких нет.</summary>
+        public static string Warning(string text)
+        {
+            var found = Split(text).Where(p => p.StartsWith("-")).Select(Key).FirstOrDefault(Risky.ContainsKey);
+            return found == null ? null : found + " " + Risky[found];
+        }
+
+        // Игра понимает и один дефис, и два.
+        private static string Key(string part)
+        {
+            return "-" + part.TrimStart('-').Split('=')[0].ToLowerInvariant();
+        }
+    }
+
+    /// <summary>
+    /// Откуда игра качает свои данные. В параметре -cdn три числа, по одному на каждый вид данных:
+    /// 0 означает основной адрес, 1 резервный. Сами адреса знает игра.
+    /// </summary>
+    public static class Cdn
+    {
+        public static readonly string[] Kinds = { "Ресурсы", "Звук", "API" };
+
+        public static string Argument(IList<bool> reserve)
+        {
+            return "-cdn " + string.Join(",", Kinds.Select((k, i) => reserve[i] ? "1" : "0"));
+        }
+    }
+
+    /// <summary>Настройки. Лежат обычным текстом в settings.json рядом с программой.</summary>
+    public sealed class Settings
+    {
+        public string Project { get; set; }
+        public string Nick { get; set; }
+        public List<string> Nicks { get; set; }
+        public int Memory { get; set; }
+        public string Accent { get; set; }
+        public bool CloseAfterStart { get; set; }
+        public Dictionary<string, string> GameFolders { get; set; }
+        public Dictionary<string, int> LastServer { get; set; }
+        public List<string> Favorites { get; set; }
+        public Dictionary<string, bool> Options { get; set; }
+        public List<bool> ReserveCdn { get; set; }
+        public bool OmitCdn { get; set; }
+        public bool CheckUpdates { get; set; }
+
+        /// <summary>Параметры запуска, которые игрок вписал сам.</summary>
+        public string ExtraArguments { get; set; }
+
+        /// <summary>Небезопасная функция из Preload.cs, по умолчанию выключена.</summary>
+        public bool PreloadDlls { get; set; }
+        /// <summary>Возвращать свернувшееся окно игры позади остальных окон.</summary>
+        public bool KeepWindow { get; set; }
+
+        /// <summary>Ставить MoonLoader вместе с игрой. Запоминается, потому что загрузку могут продолжить в другой день.</summary>
+        public bool WithMoonLoader { get; set; }
+
+        /// <summary>Версия лаунчера, о которой игрок попросил не напоминать.</summary>
+        public string HiddenLauncher { get; set; }
+
+        /// <summary>Отличия, о которых игрок попросил не напоминать: проект и отпечаток из FileReport.</summary>
+        public Dictionary<string, string> HiddenUpdates { get; set; }
+
+        public Settings()
+        {
+            Project = "arizona";
+            Nick = "";
+            Memory = 2048;
+            Accent = "#FF8A3D";
+            CheckUpdates = true;
+            Normalize();
+        }
+
+        private void Normalize()
+        {
+            if (Nicks == null) Nicks = new List<string>();
+            if (GameFolders == null) GameFolders = new Dictionary<string, string>();
+            if (LastServer == null) LastServer = new Dictionary<string, int>();
+            if (Favorites == null) Favorites = new List<string>();
+            if (HiddenUpdates == null) HiddenUpdates = new Dictionary<string, string>();
+            if (Options == null) Options = new Dictionary<string, bool>();
+            if (ReserveCdn == null || ReserveCdn.Count != Cdn.Kinds.Length) ReserveCdn = Cdn.Kinds.Select(k => false).ToList();
+            if (Array.IndexOf(Launch.MemoryChoices, Memory) < 0) Memory = 2048;
+            Nick = Nick ?? "";
+            ExtraArguments = ExtraArguments ?? "";
+        }
+
+        public bool IsOn(GameOption o)
+        {
+            bool v;
+            return Options.TryGetValue(o.Flag, out v) ? v : o.Default;
+        }
+
+        public static Settings Load(string path)
+        {
+            if (!File.Exists(path)) return new Settings();
+            try
+            {
+                var s = new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(path, Encoding.UTF8));
+                if (s == null) return new Settings();
+                s.Normalize();
+                return s;
+            }
+            catch (Exception)
+            {
+                // Файл испорчен: сохраняем его копию, чтобы ничего не потерять, и начинаем с настроек по умолчанию.
+                try { File.Copy(path, path + ".bad", true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                return new Settings();
+            }
+        }
+
+        public void Save(string path)
+        {
+            // Сначала пишем во временный файл, чтобы сбой посреди записи не испортил настройки.
+            var tmp = path + ".tmp";
+            File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(this), new UTF8Encoding(false));
+            if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
+        }
+    }
+
+    public static class Net
+    {
+        // Второй не переходит по переадресациям сам: каждый новый адрес сначала проверяется.
+        private static readonly HttpClient Client = Create(true), Careful = Create(false);
+
+        private static HttpClient Create(bool redirect)
+        {
+            ServicePointManager.DefaultConnectionLimit = Math.Max(ServicePointManager.DefaultConnectionLimit, 2 * GameUpdate.Connections); // обычно Windows даёт только два соединения
+            var c = new HttpClient(new HttpClientHandler { AllowAutoRedirect = redirect }) { Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 16 * 1024 * 1024 };
+            c.DefaultRequestHeaders.UserAgent.ParseAdd("OpenLauncher/1.0");
+            return c;
+        }
+
+        /// <summary>Обычная загрузка текста. Ник и другие данные никуда не отправляются.</summary>
+        public static async Task<string> GetAsync(string url)
+        {
+            return Encoding.UTF8.GetString(await Client.GetByteArrayAsync(url).ConfigureAwait(false));
+        }
+
+        /// <summary>То же, но обращается только к разрешённым адресам.</summary>
+        public static async Task<string> GetAsync(string url, Func<Uri, bool> allowed)
+        {
+            using (var r = await SendAsync(url, allowed, HttpCompletionOption.ResponseContentRead).ConfigureAwait(false))
+            {
+                r.EnsureSuccessStatusCode();
+                return Encoding.UTF8.GetString(await r.Content.ReadAsByteArrayAsync().ConfigureAwait(false));
+            }
+        }
+
+        private static async Task<HttpResponseMessage> SendAsync(string url, Func<Uri, bool> allowed, HttpCompletionOption option)
+        {
+            var uri = new Uri(url);
+            for (var i = 0; i < 6; i++)
+            {
+                if (!allowed(uri)) throw new IOException("сервер отправил на посторонний адрес " + uri.Host);
+                var r = await Careful.GetAsync(uri, option).ConfigureAwait(false);
+                if ((int)r.StatusCode < 301 || (int)r.StatusCode > 308 || r.Headers.Location == null) return r;
+                uri = new Uri(uri, r.Headers.Location);
+                r.Dispose();
+            }
+            throw new IOException("сервер слишком много раз отправил на другой адрес");
+        }
+
+        /// <summary>Скачивает файл известного размера. Лишнего не примет и не зависнет, если связь пропала.</summary>
+        /// <param name="progress">Сколько байт готово. Вызывается хотя бы раз в секунду, даже если данных нет: так загрузку можно остановить сразу.</param>
+        /// <param name="resume">Продолжить начатый файл. Соединение, которое еле идёт, при этом обрывается, чтобы открыть новое.</param>
+        /// <param name="allowed">К каким адресам можно обращаться. null, если ограничений нет. С resume не сочетается.</param>
+        public static async Task DownloadAsync(string url, string path, long size, Action<long> progress, bool resume = false, Func<Uri, bool> allowed = null)
+        {
+            var total = resume && File.Exists(path) ? new FileInfo(path).Length : 0;
+            if (total > size) total = 0;
+            if (total > 0 && total == size) { progress(total); return; }
+
+            var request = new HttpRequestMessage(HttpMethod.Get, url);
+            if (total > 0) request.Headers.Range = new RangeHeaderValue(total, null);
+            using (request)
+            using (var r = await (allowed == null ? Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead) : SendAsync(url, allowed, HttpCompletionOption.ResponseHeadersRead)).ConfigureAwait(false))
+            {
+                r.EnsureSuccessStatusCode();
+                var range = r.Content.Headers.ContentRange;
+                if (r.StatusCode != HttpStatusCode.PartialContent || range == null || range.From != total) total = 0; // сервер прислал файл с начала
+                using (var from = await r.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                using (var to = new FileStream(path, total > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write))
+                {
+                    var buffer = new byte[81920];
+                    var watch = Stopwatch.StartNew();
+                    long mark = total;
+                    progress(total);
+                    while (true)
+                    {
+                        var read = from.ReadAsync(buffer, 0, buffer.Length);
+                        var silent = Stopwatch.StartNew();
+                        while (await Task.WhenAny(read, Task.Delay(1000)).ConfigureAwait(false) != read)
+                        {
+                            progress(total);
+                            if (silent.Elapsed.TotalSeconds > SilenceSeconds) throw new IOException("сервер перестал отвечать");
+                        }
+                        var n = await read.ConfigureAwait(false);
+                        if (n == 0) break;
+                        if (total + n > size) throw new IOException("файл на сервере больше, чем в списке");
+                        to.Write(buffer, 0, n);
+                        total += n;
+                        progress(total);
+                        if (!resume || watch.Elapsed.TotalSeconds < SilenceSeconds) continue;
+                        if (total - mark < SlowBytes) throw new IOException("соединение почти остановилось");
+                        mark = total;
+                        watch.Restart();
+                    }
+                    if (total < size) throw new IOException("файл скачался не полностью");
+                }
+            }
+        }
+
+        private const int SilenceSeconds = 15, SlowBytes = 150000; // медленнее 10 КБ/с: проще открыть новое соединение
+    }
+
+    public static class Json
+    {
+        /// <summary>Разбирает ответ сервера. Если он оборван или испорчен, ошибка будет понятной, а не с куском самого ответа.</summary>
+        public static Dictionary<string, object> Parse(string text)
+        {
+            try { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 200 }.DeserializeObject(text) as Dictionary<string, object>; }
+            catch (ArgumentException) { }
+            catch (InvalidOperationException) { }
+            throw new FormatException("сервер прислал испорченный список, попробуйте ещё раз");
+        }
+    }
+
+    public static class ServerList
+    {
+        private static readonly Regex HostRule = new Regex(@"\A[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?\z");
+
+        public static bool IsValidHost(string host)
+        {
+            return host != null && HostRule.IsMatch(host);
+        }
+
+        public static List<Server> Parse(string json)
+        {
+            var root = Json.Parse(json);
+            object list;
+            if (root == null || !root.TryGetValue("query", out list) || !(list is object[]))
+                throw new FormatException("Сервер вернул список в неизвестном формате");
+
+            var result = new List<Server>();
+            foreach (var item in ((object[])list).OfType<Dictionary<string, object>>())
+            {
+                var s = new Server
+                {
+                    Number = Int(item, "number"),
+                    Name = Str(item, "name"),
+                    Host = Str(item, "ip"),
+                    Port = Int(item, "port"),
+                    Online = Int(item, "online"),
+                    MaxPlayers = Int(item, "maxplayers"),
+                    Queue = Int(item, "queue")
+                };
+                // Адрес попадёт в командную строку игры, поэтому всё подозрительное пропускаем.
+                if (IsValidHost(s.Host) && s.Port > 0 && s.Port <= 65535 && s.Name.Length > 0) result.Add(s);
+            }
+            return result.OrderBy(s => s.Number).ToList();
+        }
+
+        private static string Str(Dictionary<string, object> d, string key)
+        {
+            object v;
+            return d.TryGetValue(key, out v) && v is string ? (string)v : "";
+        }
+
+        private static int Int(Dictionary<string, object> d, string key)
+        {
+            object v;
+            return d.TryGetValue(key, out v) && v is int ? (int)v : 0;
+        }
+    }
+
+    public static class Launch
+    {
+        public const string GameExe = "gta_sa.exe";
+
+        /// <summary>Варианты памяти в МБ. 0 означает «не задавать»: параметр -mem игре не передаётся.</summary>
+        public static readonly int[] MemoryChoices = { 0, 512, 1024, 2048, 4096 };
+        private static readonly Regex NickRule = new Regex(@"\A[A-Za-z0-9_]{3,20}\z");
+
+        public static bool IsValidNick(string nick)
+        {
+            return nick != null && NickRule.IsMatch(nick);
+        }
+
+        /// <summary>Собирает параметры запуска в том же порядке, что и официальный лаунчер.</summary>
+        public static string BuildArguments(Project project, Server server, Settings settings)
+        {
+            if (!IsValidNick(settings.Nick)) throw new ArgumentException("Ник: 3–20 символов, латинские буквы, цифры и _");
+            if (!ServerList.IsValidHost(server.Host)) throw new ArgumentException("Недопустимый адрес сервера");
+            var wrong = ExtraArguments.Error(settings.ExtraArguments);
+            if (wrong != null) throw new ArgumentException("Свои параметры: " + wrong);
+
+            var a = new List<string>
+            {
+                "-c", "-h " + server.Host, "-p " + server.Port,
+                "-n " + settings.Nick
+            };
+            if (settings.Memory > 0) a.Add("-mem " + settings.Memory);
+            a.Add("-window");
+            a.AddRange(GameOption.All.Where(settings.IsOn).Select(o => o.Flag));
+            a.Add(project.Flag);
+            if (!settings.OmitCdn) a.Add(Cdn.Argument(settings.ReserveCdn));
+            a.AddRange(ExtraArguments.Split(settings.ExtraArguments));
+            return string.Join(" ", a);
+        }
+
+        public static bool HasGame(string folder)
+        {
+            return !string.IsNullOrWhiteSpace(folder) && File.Exists(Path.Combine(folder, GameExe));
+        }
+
+        /// <summary>Ищет игру в обычных местах: сначала рядом с лаунчером, потом в стандартных папках на дисках.</summary>
+        public static string FindGame(Project project, string launcherFolder)
+        {
+            var places = new List<string> { launcherFolder };
+            places.AddRange(Portable.GamePlaces(project, launcherFolder));
+            var own = Path.GetPathRoot(Path.GetFullPath(launcherFolder)); // диск лаунчера подходит, даже если это флешка
+            foreach (var d in DriveInfo.GetDrives().Where(d => (d.DriveType == DriveType.Fixed || d.Name.Equals(own, StringComparison.OrdinalIgnoreCase)) && d.IsReady))
+                foreach (var p in new[] { @"Games\Arizona", @"Games\Arizona Games Launcher", "Arizona Games Launcher", "Arizona" })
+                    places.Add(Path.Combine(d.RootDirectory.FullName, p, "bin", project.Id));
+            return places.FirstOrDefault(HasGame);
+        }
+
+        public static bool IsGameRunning()
+        {
+            var found = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(GameExe));
+            foreach (var p in found) p.Dispose();
+            return found.Length > 0;
+        }
+
+        /// <param name="environment">Переменные, которые нужно поменять только для игры, или null.</param>
+        public static void Start(string folder, string arguments, IDictionary<string, string> environment = null)
+        {
+            var info = new ProcessStartInfo(Path.Combine(folder, GameExe), arguments)
+            {
+                WorkingDirectory = folder,
+                UseShellExecute = false
+            };
+            if (environment != null)
+                foreach (var v in environment) info.EnvironmentVariables[v.Key] = v.Value;
+            try
+            {
+                using (Process.Start(info)) { }
+            }
+            catch (Win32Exception e)
+            {
+                if (e.NativeErrorCode != 740) throw;
+                if (environment != null) throw new InvalidOperationException("игра требует прав администратора, с ними она писала бы в обычные «Документы». Снимите права в свойствах " + GameExe);
+                // Для самой игры включён запуск от администратора: пусть Windows спросит разрешение.
+                info.UseShellExecute = true;
+                using (Process.Start(info)) { }
+            }
+        }
+    }
+
+    public sealed class FileReport
+    {
+        public int Checked;
+        public readonly List<string> Missing = new List<string>();
+        public readonly List<string> Changed = new List<string>();
+        public bool Ok { get { return Missing.Count == 0 && Changed.Count == 0; } }
+
+        /// <summary>
+        /// Отпечаток найденных отличий. Меняется, когда выходит новое обновление,
+        /// поэтому скрытое сообщение появится снова только при новых отличиях.
+        /// </summary>
+        public string Signature = "";
+    }
+
+    /// <summary>Сверяет файлы игры с официальным списком. Ничего не скачивает и не меняет.</summary>
+    public static class FileCheck
+    {
+        private static readonly HashSet<string> Code = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".exe", ".dll", ".asi" };
+
+        // Эти файлы игра и игрок меняют сами, поэтому отличия в них нормальны.
+        private static readonly HashSet<string> UserFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { ".ini", ".cfg", ".json", ".log", ".txt", ".dat", ".set" };
+
+        public static FileReport Compare(string manifestJson, string gameFolder)
+        {
+            var root = Json.Parse(manifestJson);
+            object data;
+            if (root == null || !root.TryGetValue("data", out data) || !(data is object[]))
+                throw new FormatException("Список файлов в неизвестном формате");
+
+            var report = new FileReport();
+            var marks = new List<string>();
+            Walk((object[])data, gameFolder, "", report, marks);
+            report.Missing.Sort(StringComparer.OrdinalIgnoreCase);
+            report.Changed.Sort(StringComparer.OrdinalIgnoreCase);
+            if (marks.Count > 0) report.Signature = Fingerprint(marks);
+            return report;
+        }
+
+        internal static string Fingerprint(IEnumerable<string> marks)
+        {
+            using (var md5 = MD5.Create())
+                return Hex(md5.ComputeHash(Encoding.UTF8.GetBytes(string.Join("\n", marks.OrderBy(m => m, StringComparer.Ordinal)))));
+        }
+
+        private static void Walk(object[] items, string folder, string relative, FileReport report, List<string> marks)
+        {
+            // У файла может быть несколько вариантов (например, обычная и новая графика):
+            // в списке у них разные имена, но ставятся они под одним, из поля install_as.
+            var files = new Dictionary<string, List<Dictionary<string, object>>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in items.OfType<Dictionary<string, object>>())
+            {
+                if (Text(item, "type") == "delete") continue; // такого файла в игре быть и не должно
+                var name = Text(item, "install_as") ?? Text(item, "name");
+                if (!IsSafeName(name)) continue;
+
+                object v;
+                if (item.TryGetValue("data", out v) && v is object[])
+                {
+                    Walk((object[])v, Path.Combine(folder, name), Join(relative, name), report, marks);
+                    continue;
+                }
+                if (!files.ContainsKey(name)) files[name] = new List<Dictionary<string, object>>();
+                files[name].Add(item);
+            }
+
+            foreach (var f in files)
+            {
+                report.Checked++;
+                var file = new FileInfo(Path.Combine(folder, f.Key));
+                var rel = Join(relative, f.Key);
+                if (!file.Exists) report.Missing.Add(rel);
+                else if (!f.Value.Any(x => Matches(file, x))) report.Changed.Add(rel);
+                else continue;
+                marks.Add(rel.ToLowerInvariant() + "|" + string.Join("|", f.Value.Select(x => Text(x, "hash"))));
+            }
+        }
+
+        private static bool Matches(FileInfo file, Dictionary<string, object> official)
+        {
+            if (UserFiles.Contains(file.Extension)) return true;
+            object v;
+            if (official.TryGetValue("size", out v) && (v is int || v is long) && Convert.ToInt64(v) != file.Length) return false;
+            var hash = Text(official, "hash");
+            return hash == null || !Code.Contains(file.Extension) || Md5(file.FullName).Equals(hash, StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static bool IsCode(string path) { return Code.Contains(Path.GetExtension(path)); }
+        internal static bool IsUserFile(string path) { return UserFiles.Contains(Path.GetExtension(path)); }
+
+        /// <summary>Имя из списка не должно выводить за пределы папки игры.</summary>
+        internal static bool IsSafeName(string name)
+        {
+            return !string.IsNullOrEmpty(name) && name != "." && name != ".." && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+        }
+
+        private static string Join(string relative, string name)
+        {
+            return relative.Length == 0 ? name : relative + "\\" + name;
+        }
+
+        internal static string Text(Dictionary<string, object> d, string key)
+        {
+            object v;
+            return d.TryGetValue(key, out v) ? v as string : null;
+        }
+
+        private static string Hex(byte[] bytes)
+        {
+            return BitConverter.ToString(bytes).Replace("-", "");
+        }
+
+        internal static string Md5(string path)
+        {
+            using (var md5 = MD5.Create())
+            using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                return Hex(md5.ComputeHash(f));
+        }
+    }
+
+    /// <summary>Создаёт обычный ярлык Windows.</summary>
+    public static class Shortcut
+    {
+        public static void Create(string lnkPath, string target, string arguments, string workingFolder, string icon = null)
+        {
+            var link = (IShellLinkW)new ShellLink();
+            try
+            {
+                link.SetPath(target);
+                link.SetArguments(arguments);
+                link.SetWorkingDirectory(workingFolder);
+                link.SetIconLocation(icon ?? target, 0);
+                ((IPersistFile)link).Save(lnkPath, true);
+            }
+            finally { Marshal.FinalReleaseComObject(link); }
+        }
+
+        /// <summary>Читает ярлык: [0] программа, [1] параметры. Нужно тестам.</summary>
+        public static string[] Read(string lnkPath)
+        {
+            var link = (IShellLinkW)new ShellLink();
+            try
+            {
+                ((IPersistFile)link).Load(lnkPath, 0);
+                var path = new StringBuilder(1024);
+                var args = new StringBuilder(2048);
+                link.GetPath(path, path.Capacity, IntPtr.Zero, 0);
+                link.GetArguments(args, args.Capacity);
+                return new[] { path.ToString(), args.ToString() };
+            }
+            finally { Marshal.FinalReleaseComObject(link); }
+        }
+
+        [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+        private class ShellLink { }
+
+        [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+        private interface IShellLinkW
+        {
+            void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder file, int max, IntPtr findData, uint flags);
+            void GetIDList(out IntPtr idList);
+            void SetIDList(IntPtr idList);
+            void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder name, int max);
+            void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string name);
+            void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder dir, int max);
+            void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string dir);
+            void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder args, int max);
+            void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string args);
+            void GetHotkey(out short hotkey);
+            void SetHotkey(short hotkey);
+            void GetShowCmd(out int showCmd);
+            void SetShowCmd(int showCmd);
+            void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int max, out int icon);
+            void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int icon);
+            void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, uint reserved);
+            void Resolve(IntPtr hwnd, uint flags);
+            void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
+        }
+    }
+}

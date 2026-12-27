@@ -1,0 +1,51 @@
+# Пользовательские скрипты игры, к лаунчеру не относятся
+*.lua
+*.luac
+
+# Файлы игры, личные настройки, чат-логи и скриншоты
+/install-check/
+/open-launcher/game/
+/open-launcher/profile/
+/open-launcher/settings.json
+
+# Скачивает или создаёт сам лаунчер
+/open-launcher/servers-*.json
+/open-launcher/files-*.json
+/open-launcher/installed-*.json
+/open-launcher/textures/
+/open-launcher/moderncore/
+/open-launcher/moonloader-archive/
+/open-launcher/update/
+/open-launcher/replaced/
+
+# Результат сборки
+/open-launcher/tests/bin/
+*.exe
+*.exe.new
+*.exe.old
+*.dll
+*.pdb
+*.asi
+
+# Логи, архивы, временные файлы и ярлыки
+*.log
+*.dmp
+*.tmp
+*.bak
+*.zip
+*.7z
+*.rar
+*.lnk
+Thumbs.db
+Desktop.ini
+
+# Секреты и настройки редакторов
+.env
+.env.*
+*.pfx
+*.key
+*.pem
+.vs/
+.vscode/
+.idea/
+.claude/

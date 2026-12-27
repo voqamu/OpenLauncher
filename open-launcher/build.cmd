@@ -1,0 +1,24 @@
+@echo off
+rem Builds OpenLauncher.exe with the C# compiler that ships with Windows. Nothing to install.
+rem 32-bit on purpose: the game is 32-bit and src\Preload.cs depends on it.
+setlocal
+cd /d "%~dp0"
+set "FW=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319"
+if not exist "%FW%\csc.exe" set "FW=%WINDIR%\Microsoft.NET\Framework\v4.0.30319"
+
+rem A running launcher cannot be overwritten, but it can be renamed. The old copy is deleted by the next build.
+del OpenLauncher.old.exe 2>nul
+if exist OpenLauncher.exe ren OpenLauncher.exe OpenLauncher.old.exe 2>nul
+
+"%FW%\csc.exe" /nologo /codepage:65001 /optimize+ /warn:4 /platform:x86 /target:winexe /out:OpenLauncher.exe ^
+  /win32manifest:src\app.manifest /resource:src\MainWindow.xaml,MainWindow.xaml /resource:src\ModsWindow.xaml,ModsWindow.xaml /resource:src\ResetWindow.xaml,ResetWindow.xaml ^
+  /lib:"%FW%","%FW%\WPF" /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll ^
+  /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:Microsoft.VisualBasic.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll ^
+  src\Core.cs src\Preload.cs src\Mods.cs src\Libraries.cs src\LibrarySetup.cs src\ModSet.cs src\ModsView.cs src\KeepWindow.cs src\Graphics.cs src\ModernCore.cs src\Portable.cs src\Update.cs src\SelfUpdate.cs src\Reset.cs src\ResetView.cs src\MoonLoader.cs src\Start.cs src\Ping.cs src\SystemDlls.cs src\App.cs
+if errorlevel 1 (
+  if not exist OpenLauncher.exe if exist OpenLauncher.old.exe ren OpenLauncher.old.exe OpenLauncher.exe
+  echo BUILD FAILED
+  exit /b 1
+)
+del OpenLauncher.old.exe 2>nul
+echo OK: %~dp0OpenLauncher.exe
