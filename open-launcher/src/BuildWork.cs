@@ -331,6 +331,12 @@ namespace OpenLauncher
             var source = GameFolder;
             if (source == null && shared == null) return;
             if (Launch.IsGameRunning()) { Say(L.T("Сначала закройте игру: пока она запущена, её файлы меняются.")); return; }
+            if (!settings.BuildsBetaSeen)
+            {
+                if (!Confirm(L.T("Попробовать сборки?\n\nЭто BETA: возможны ошибки. При переключении сборок лаунчер меняет файлы прямо в папке игры. Если в ней есть скрипты или моды, которые жалко потерять, сначала сохраните их копию.\n\nБез сборок лаунчер работает с игрой как раньше."))) { Say(L.T("Сборка не создавалась.")); return; }
+                settings.BuildsBetaSeen = true;
+                Save();
+            }
             var target = Builds.NewFolder(folder, current);
             var unfinished = target + Builds.Unfinished;
             var known = GameUpdate.InstalledPath(folder, current, target);

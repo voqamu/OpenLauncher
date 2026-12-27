@@ -197,7 +197,8 @@ namespace OpenLauncher
             { "Удалить", "Delete" },
 
             // ---------- Раздел «Сборки» и его окна ----------
-            { "У каждой сборки свои моды, скрипты и текстуры, а игра одна. «Играть» запускает выбранную.", "Each build has its own mods, scripts and textures, and the game is one. “Play” starts the chosen build." },
+            { "У каждой сборки свои моды, скрипты и текстуры, а игра одна. «Играть» запускает выбранную. Раздел ещё проверяется, поэтому возможны ошибки.", "Each build has its own mods, scripts and textures, and the game is one. “Play” starts the chosen build. This section is still being tested, so errors are possible." },
+            { "Попробовать сборки?\n\nЭто BETA: возможны ошибки. При переключении сборок лаунчер меняет файлы прямо в папке игры. Если в ней есть скрипты или моды, которые жалко потерять, сначала сохраните их копию.\n\nБез сборок лаунчер работает с игрой как раньше.", "Try builds?\n\nThis is a BETA: errors are possible. When you switch builds, the launcher changes files right in the game folder. If it has scripts or mods you would hate to lose, save a copy of them first.\n\nWithout builds the launcher works with the game as before." },
             { "Отдельная полная копия игры", "Separate full copy of the game" },
             { "Для рискованных модов: основная игра не меняется совсем, но нужно около 11 ГБ", "For risky mods: the main game does not change at all, but it needs about 11 GB" },
             { "Создать сборку", "Create a build" },

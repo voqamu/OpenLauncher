@@ -321,6 +321,9 @@ namespace OpenLauncher
         /// <summary>Версия лаунчера, о которой игрок попросил не напоминать.</summary>
         public string HiddenLauncher { get; set; }
 
+        /// <summary>Игрок прочитал, что «Сборки» это бета.</summary>
+        public bool BuildsBetaSeen { get; set; }
+
         /// <summary>Проблемы компьютера, о которых игрок попросил не напоминать, см. PcCheck.Signature.</summary>
         public string HiddenPc { get; set; }
 

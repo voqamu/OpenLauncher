@@ -21,6 +21,9 @@ An unofficial open-source launcher for Arizona RP and Rodina RP: server list wit
 - **Repair («Починить игру»):** finds damaged and missing files and downloads only those.
 - **Reset («Сбросить игру»):** moves MoonLoader, scripts and mods to a backup folder and gives you a clean game.
 - **Crash help:** if the game crashes, the launcher reads the logs, names the likely culprit and offers to start the game once without scripts.
+- **PC check:** if the game does not start, it tells you whether there is enough space, the needed Windows components are installed and the antivirus has not removed files.
+- **Builds (BETA):** several sets of mods, scripts and textures for one game, switching between them and a file with mods for a friend. Still being tested, errors are possible.
+- **Russian and English.**
 - **Launcher updates:** it notices a new version by itself, but installs it only when you press the button and only if it carries the author's signature.
 
 There are five colour palettes to choose from, dark and light, and the header shows the sky: by the clock, dawn, day, sunset or night. There are also x2 and x4 marks in the server list, the time until PayDay on Arizona, favourite servers, several saved nicknames, desktop shortcuts to a chosen server and game launch settings.
@@ -75,7 +78,7 @@ Open Launcher was inspired by the [mini launcher by Air](https://t.me/by_air/63)
 
 Air made a small program that only starts the game, while Open Launcher also downloads, repairs and updates the game and helps with mods.
 
-| | Air 8.0 | Open Launcher 1.4.0 |
+| | Air 8.0 | Open Launcher 1.5.0 |
 |---|---|---|
 | Starts the game without a forced file check and re-download | yes | yes |
 | Arizona and Rodina | yes | yes |

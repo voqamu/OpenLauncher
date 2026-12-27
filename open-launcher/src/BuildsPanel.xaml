@@ -14,8 +14,13 @@
     </Border>
     <ScrollViewer Style="{DynamicResource Page}">
       <StackPanel Margin="{DynamicResource PagePad}">
-        <TextBlock Text="Сборки" Style="{DynamicResource Heading}" Margin="0,20,0,2"/>
-        <TextBlock Text="У каждой сборки свои моды, скрипты и текстуры, а игра одна. «Играть» запускает выбранную." Style="{DynamicResource Note}" Margin="0,0,0,14"/>
+        <StackPanel Orientation="Horizontal" Margin="0,20,0,2">
+          <TextBlock Text="Сборки" Style="{DynamicResource Heading}" Margin="0"/>
+          <Border Background="{DynamicResource WarnSoft}" CornerRadius="6" Padding="8,2" Margin="10,2,0,0" VerticalAlignment="Center">
+            <TextBlock x:Name="Beta" Text="BETA" Foreground="{DynamicResource Warn}" FontSize="13" FontWeight="SemiBold"/>
+          </Border>
+        </StackPanel>
+        <TextBlock Text="У каждой сборки свои моды, скрипты и текстуры, а игра одна. «Играть» запускает выбранную. Раздел ещё проверяется, поэтому возможны ошибки." Style="{DynamicResource Note}" Margin="0,0,0,14"/>
         <TextBlock x:Name="Empty" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,8">
           <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style></TextBlock.Style>
         </TextBlock>
