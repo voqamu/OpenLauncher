@@ -94,6 +94,8 @@ namespace OpenLauncher
         public string Verdict = "";
         public readonly List<string> Facts = new List<string>(), Advice = new List<string>();
         public bool CanSkipScripts;
+        /// <summary>Игра поработала не меньше WorkedMinutes и точно закрылась сама. Для «Вернуть как было», см. ScriptSets.cs.</summary>
+        public bool Worked;
         public DateTime Started;
         public string Project;
 
@@ -136,6 +138,8 @@ namespace OpenLauncher
     {
         /// <summary>Настолько близко к вылету ошибка скрипта считается признаком, а не совпадением.</summary>
         private const int NearSeconds = 10;
+        /// <summary>Игру, закрытую раньше, могли закрыть как раз из-за сломанного скрипта.</summary>
+        internal const int WorkedMinutes = 3;
 
         // ---------- Вылет или выход ----------
 
@@ -153,6 +157,8 @@ namespace OpenLauncher
             if (mark == null && !run.Shared) mark = GameMark.FromReport(game, run.Started); // журнала может не быть
             var closed = gameLog != null && gameLog.Lines.Skip(mark == null ? 0 : mark.Line).Any(l => Regex.IsMatch(l, @"ExitProcess intercepted, exit code 0\b"));
             report.Kind = KindOf(exit, record, mark != null, closed);
+            var played = ended != null ? (ended.Value - run.Started).TotalSeconds : gameLog != null ? Before(gameLog.Last, run.Started.ToLocalTime().TimeOfDay) : 0;
+            report.Worked = report.Kind == EndKind.Normal && (closed || exit == 0) && played >= WorkedMinutes * 60;
             if (report.Kind == EndKind.Normal || report.Kind == EndKind.Unclear) return report;
 
             report.CanSkipScripts = !run.NoScripts && MoonLoader.IsInstalled(game);

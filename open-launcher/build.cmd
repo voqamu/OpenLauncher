@@ -11,10 +11,10 @@ del OpenLauncher.old.exe 2>nul
 if exist OpenLauncher.exe ren OpenLauncher.exe OpenLauncher.old.exe 2>nul
 
 "%FW%\csc.exe" /nologo /codepage:65001 /optimize+ /warn:4 /platform:x86 /target:winexe /out:OpenLauncher.exe ^
-  /win32manifest:src\app.manifest /resource:src\MainWindow.xaml,MainWindow.xaml /resource:src\Theme.xaml,Theme.xaml /resource:src\AskWindow.xaml,AskWindow.xaml /resource:src\ModsPanel.xaml,ModsPanel.xaml /resource:src\ResetWindow.xaml,ResetWindow.xaml /resource:src\CrashWindow.xaml,CrashWindow.xaml ^
+  /win32manifest:src\app.manifest /resource:src\MainWindow.xaml,MainWindow.xaml /resource:src\Theme.xaml,Theme.xaml /resource:src\AskWindow.xaml,AskWindow.xaml /resource:src\ModsPanel.xaml,ModsPanel.xaml /resource:src\SetWindow.xaml,SetWindow.xaml /resource:src\ResetWindow.xaml,ResetWindow.xaml /resource:src\CrashWindow.xaml,CrashWindow.xaml ^
   /lib:"%FW%","%FW%\WPF" /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll ^
   /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:Microsoft.VisualBasic.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll ^
-  src\Core.cs src\Palette.cs src\Preload.cs src\Mods.cs src\Libraries.cs src\LibrarySetup.cs src\ModSet.cs src\LookView.cs src\AskView.cs src\ModsView.cs src\KeepWindow.cs src\Graphics.cs src\ModernCore.cs src\Portable.cs src\Update.cs src\SelfUpdate.cs src\Reset.cs src\ResetView.cs src\MoonLoader.cs src\Start.cs src\Ping.cs src\SystemDlls.cs src\GameRun.cs src\Particles.cs src\OldCasing.cs src\NoScripts.cs src\Crash.cs src\CrashView.cs src\LauncherLog.cs src\App.cs
+  src\Core.cs src\Palette.cs src\Preload.cs src\Mods.cs src\Libraries.cs src\LibrarySetup.cs src\ModSet.cs src\ScriptSets.cs src\SetView.cs src\LookView.cs src\AskView.cs src\ModsView.cs src\KeepWindow.cs src\Graphics.cs src\ModernCore.cs src\Portable.cs src\Update.cs src\SelfUpdate.cs src\Reset.cs src\ResetView.cs src\MoonLoader.cs src\Start.cs src\Ping.cs src\SystemDlls.cs src\GameRun.cs src\Particles.cs src\OldCasing.cs src\NoScripts.cs src\Crash.cs src\CrashView.cs src\LauncherLog.cs src\App.cs
 if errorlevel 1 (
   if not exist OpenLauncher.exe if exist OpenLauncher.old.exe ren OpenLauncher.old.exe OpenLauncher.exe
   echo BUILD FAILED

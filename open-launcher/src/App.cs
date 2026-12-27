@@ -372,6 +372,7 @@ namespace OpenLauncher
             play.Click += (s, e) => Play();
             Get<Button>("CrashDetails").Click += (s, e) => ShowCrashDetails();
             Get<Button>("CrashNoScripts").Click += (s, e) => PlayWithoutScripts();
+            Get<Button>("CrashRestore").Click += (s, e) => RestoreAfterCrash();
             Get<Button>("HideCrash").Click += (s, e) => crashBar.Visibility = Visibility.Collapsed;
 
             timer.Tick += async (s, e) => { if (Window.WindowState != WindowState.Minimized) await LoadServersAsync(); };
@@ -726,7 +727,7 @@ namespace OpenLauncher
             place.Visibility = why == null ? Visibility.Visible : Visibility.Collapsed;
             Get<TextBlock>("NoMods").Text = why ?? "";
             if (why != null || Get<RadioButton>("NavMods").IsChecked != true) return;
-            if (mods == null || mods.Game != game) mods = new ModsView(project, game, Window, Path.Combine(folder, MoonLoader.StoreFolder));
+            if (mods == null || mods.Game != game) mods = new ModsView(project, game, Window, Path.Combine(folder, MoonLoader.StoreFolder), folder);
             else mods.Refresh();
             place.Child = mods.View;
         }
@@ -1502,7 +1503,20 @@ namespace OpenLauncher
         {
             lastRun = run;
             CrashReport report;
-            try { report = await Task.Run(() => { using (process) return CrashReader.Judge(run, process, folder); }); }
+            var canRestore = false;
+            try
+            {
+                report = await Task.Run(() =>
+                {
+                    CrashReport r;
+                    using (process) r = CrashReader.Judge(run, process, folder);
+                    var game = Portable.FromSaved(run.Game, folder);
+                    if (r == null || run.NoScripts || game == null) return r;
+                    if (r.Worked) ScriptSets.MarkWorked(folder, game, run.Started);
+                    else canRestore = r.CanSkipScripts && ScriptSets.CanRestore(folder, game);
+                    return r;
+                });
+            }
             catch (Exception) { return; } // журналы не прочитались: лучше промолчать, чем показать ошибку вместо помощи
             if (discarded || run != lastRun) return; // за новым запуском следят отдельно
             run.Forget(folder);
@@ -1515,8 +1529,17 @@ namespace OpenLauncher
                 Say(report.Title + ".");
                 Get<TextBlock>("CrashText").Text = report.Title + ". " + report.Verdict;
                 Get<Button>("CrashNoScripts").Visibility = report.CanSkipScripts ? Visibility.Visible : Visibility.Collapsed;
+                Get<Button>("CrashRestore").Visibility = canRestore ? Visibility.Visible : Visibility.Collapsed;
                 crashBar.Visibility = Visibility.Visible;
             }
+        }
+
+        /// <summary>Скрипты менялись с тех пор, как игра последний раз работала: предлагает вернуть их.</summary>
+        private void RestoreAfterCrash()
+        {
+            if (crash.Project != project.Title) { Say("Вылетела игра " + crash.Project + ". Сначала выберите её слева вверху."); return; }
+            OpenMods();
+            if (Get<Border>("ModsPlace").Visibility == Visibility.Visible && mods != null && mods.Game == GameFolder) mods.Restore();
         }
 
         private void ShowCrashDetails()

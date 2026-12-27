@@ -55,10 +55,11 @@
         <Border x:Name="CrashBar" Style="{DynamicResource Bar}" Visibility="Collapsed">
           <StackPanel>
             <TextBlock x:Name="CrashText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-            <WrapPanel Margin="0,8,0,0">
-              <Button x:Name="CrashNoScripts" Style="{DynamicResource Main}" Content="Запустить без скриптов" Margin="0,0,8,0" ToolTip="Один запуск без MoonLoader. Потом он вернётся сам"/>
-              <Button x:Name="CrashDetails" Content="Подробнее" Margin="0,0,8,0"/>
-              <Button x:Name="HideCrash" Content="Скрыть"/>
+            <WrapPanel Margin="0,8,0,-8">
+              <Button x:Name="CrashNoScripts" Style="{DynamicResource Main}" Content="Запустить без скриптов" Margin="0,0,8,8" ToolTip="Один запуск без MoonLoader. Потом он вернётся сам"/>
+              <Button x:Name="CrashRestore" Content="Вернуть скрипты" Margin="0,0,8,8" ToolTip="Включить и выключить их так, как было до последних изменений"/>
+              <Button x:Name="CrashDetails" Content="Подробнее" Margin="0,0,8,8"/>
+              <Button x:Name="HideCrash" Content="Скрыть" Margin="0,0,0,8"/>
             </WrapPanel>
           </StackPanel>
         </Border>

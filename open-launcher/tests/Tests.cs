@@ -35,7 +35,7 @@ static class Tests
             {
                 new Action[] { () => SystemLibraries(dir), // первой: дальше все запуски игры идут уже с этой защитой
                     () => StartAndShortcut(dir), () => Dlls(dir), () => PortableMode(dir), () => StartFromShortcut(dir), () => GameEnds(dir), () => Casing(dir) },
-                new Action[] { Arguments, Servers, Bonuses, () => SettingsFile(dir), () => Files(dir), () => Scripts(dir), () => OldAndNewGraphics(dir), () => ModernCorePlugin(dir), () => GameUpdating(dir), () => FullCheckAndReset(dir), () => LauncherUpdate(dir) },
+                new Action[] { Arguments, Servers, Bonuses, () => SettingsFile(dir), () => Files(dir), () => Scripts(dir), () => SetsOfScripts(dir), () => OldAndNewGraphics(dir), () => ModernCorePlugin(dir), () => GameUpdating(dir), () => FullCheckAndReset(dir), () => LauncherUpdate(dir) },
                 new Action[] { () => BigDownload(dir), () => MoonLoaderSetup(dir), () => ScriptLibraries(dir), () => KnownLibraries(dir), () => ProjectModSet(dir), () => ScriptDirectives(dir), Pings, () => OwnArguments(dir), Colors, Questions, OldParticles, CrashKinds, () => CrashReasons(dir), () => WithoutScripts(dir), () => OwnCrashLog(dir) }
             };
             var part = Array.IndexOf(argv, "--part");
@@ -283,6 +283,61 @@ static class Tests
         Check("не скрипт отклонён", Throws(() => Mods.Add(Path.Combine(src, "bad.exe"), f, bin)));
         Check("скрипт из самой папки отклонён", Throws(() => Mods.Add(Path.Combine(f, "new.lua"), f, bin)) && File.Exists(Path.Combine(f, "new.lua")));
         Check("при сбое замены прежний скрипт на месте", Throws(() => Mods.Add(Path.Combine(src, "utf.lua"), f, p => { throw new IOException(); })) && File.Exists(Path.Combine(f, "utf.lua.disabled")) && !Directory.GetFiles(f, "*.tmp").Any());
+    }
+
+    static void SetsOfScripts(string dir)
+    {
+        var home = Path.Combine(dir, "наборы"); var game = Path.Combine(home, @"game\arizona"); var ml = Path.Combine(game, "moonloader"); Directory.CreateDirectory(ml);
+        var other = Path.Combine(home, @"game\rodina"); Directory.CreateDirectory(other);
+        foreach (var n in new[] { "a.lua", "b.lua", "c.lua.disabled", "d.luac" }) File.WriteAllText(Path.Combine(ml, n), "-- " + n);
+        Func<string> state = () => string.Join(" ", Mods.Find(ml).OrderBy(m => m.FileName, StringComparer.Ordinal).Select(m => (m.Enabled ? "+" : "-") + m.FileName));
+        // То же, что делает окно: запомнить, как было, потом переименовать.
+        Action<string, bool> turn = (names, on) => { var mods = Mods.Find(ml); ScriptSets.Remember(home, game, mods); foreach (var m in ScriptSets.ToSwitch(new ScriptSet { Files = names.Split(' ').ToList() }.In(mods), on)) Mods.SetEnabled(m, on); };
+        Action restore = () => { var p = ScriptSets.Plan(ScriptSets.Load(home, game), Mods.Find(ml)); foreach (var m in p.Disable) Mods.SetEnabled(m, false); foreach (var m in p.Enable) Mods.SetEnabled(m, true); };
+        Func<string> contents = () => string.Join("|", Mods.Find(ml).OrderBy(m => m.FileName, StringComparer.Ordinal).Select(m => m.FileName + "=" + File.ReadAllText(m.FullPath)));
+
+        Check("наборы: файла нет, наборов нет", ScriptSets.Load(home, game).Sets.Count == 0 && !ScriptSets.CanRestore(home, game) && !File.Exists(Path.Combine(home, ScriptSets.FileName)));
+        ScriptSets.Update(home, game, g => g.Sets.Add(new ScriptSet { Name = "Капт", Files = new List<string> { "A.lua", "c.lua", "gone.lua" } }));
+        ScriptSets.Update(home, other, g => g.Sets.Add(new ScriptSet { Name = "Капт", Files = new List<string> { "x.lua" } }));
+        var set = ScriptSets.Load(home, game).Sets.Single();
+        Check("наборы: у каждой игры свои", set.Files.Count == 3 && ScriptSets.Load(home, other).Sets.Single().Files.Single() == "x.lua" && !File.ReadAllText(Path.Combine(home, ScriptSets.FileName)).Contains(dir));
+        Check("наборы: скрипты находятся без учёта регистра, удалённый не мешает", set.In(Mods.Find(ml)).Count == 2);
+        var sets = new List<ScriptSet> { set };
+        Check("наборы: название", ScriptSets.Problem(sets, " ", null) != null && ScriptSets.Problem(sets, "капт", null) != null && ScriptSets.Problem(sets, "Фарм", null) == null && ScriptSets.Problem(sets, "Капт", new ScriptSet { Name = "Капт" }) == null && ScriptSets.Problem(sets, new string('я', 41), null) != null);
+
+        string first = state(), text = contents();
+        turn("a.lua c.lua", true); Check("набор включён, остальные не тронуты", state() == "+a.lua +b.lua +c.lua +d.luac", state());
+        turn("a.lua c.lua", false); Check("набор выключен, остальные не тронуты", state() == "-a.lua +b.lua -c.lua +d.luac", state());
+        turn("d.luac", false);
+        restore(); Check("как было: возврат к состоянию до всех изменений", state() == first && !ScriptSets.CanRestore(home, game), state());
+        Check("как было: содержимое файлов не изменилось", contents() == text, contents());
+
+        // Игра вылетела или не запускалась: следующее изменение не затирает рабочее состояние.
+        turn("c.lua", true); Check("как было: можно вернуть", ScriptSets.CanRestore(home, game));
+        ScriptSets.MarkWorked(home, game, DateTime.UtcNow.AddHours(-1)); // запуск был раньше изменения и ничего о нём не говорит
+        turn("b.lua", false); restore(); Check("как было: неудачные попытки не запоминаются", state() == first, state());
+        turn("c.lua", true); Thread.Sleep(20); ScriptSets.MarkWorked(home, game, DateTime.UtcNow);
+        Check("как было: после удачной игры ещё можно вернуть", ScriptSets.CanRestore(home, game));
+        var good = state(); turn("b.lua", false); restore(); Check("как было: после удачной игры запоминается новое", state() == good, state());
+
+        // Скрипт добавили, другой удалили.
+        turn("b.lua", false); File.WriteAllText(Path.Combine(ml, "new.lua"), "-- new"); File.Delete(Path.Combine(ml, "d.luac"));
+        var plan = ScriptSets.Plan(ScriptSets.Load(home, game), Mods.Find(ml));
+        Check("как было: новый скрипт выключится, о пропавшем будет сказано", plan.Disable.Single().FileName == "new.lua" && plan.Enable.Single().FileName == "b.lua" && plan.Lost.Single() == "d.luac");
+        restore(); Check("как было: новый скрипт не удалён", File.Exists(Path.Combine(ml, "new.lua.disabled")) && state() == "+a.lua +b.lua +c.lua -new.lua", state());
+
+        // Один скрипт лежит дважды: ни одна копия не теряется.
+        File.WriteAllText(Path.Combine(ml, "a.lua.disabled"), "вторая");
+        Check("две копии: скрипт считается включённым", ScriptSets.ToSwitch(Mods.Find(ml).Where(m => m.FileName == "a.lua"), true).Count == 0);
+        Check("две копии: выключение отказывается затирать", Throws(() => turn("a.lua", false)) && File.ReadAllText(Path.Combine(ml, "a.lua")) == "-- a.lua" && File.ReadAllText(Path.Combine(ml, "a.lua.disabled")) == "вторая");
+        File.Delete(Path.Combine(ml, "a.lua.disabled"));
+
+        var file = Path.Combine(home, ScriptSets.FileName);
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None)) Check("наборы: занятый файл не считается пустым", Throws(() => ScriptSets.Update(home, game, g => { })) && !ScriptSets.CanRestore(home, game));
+        Check("наборы: после этого всё на месте", ScriptSets.Load(home, game).Sets.Single().Name == "Капт");
+        File.WriteAllText(file, "[null,{\"Game\":\"game\\\\arizona\",\"Sets\":[null,{\"Name\":\"x\"},{\"Name\":\"y\",\"Files\":[null,\"a.lua\"]}],\"Before\":{\"SavedTicks\":-1}}]");
+        var odd = ScriptSets.Load(home, game); Check("наборы: странные записи пропущены", odd.Sets.Single().Files.Single() == "a.lua" && odd.Before == null);
+        File.WriteAllText(file, "{сломано"); Check("наборы: испорченный файл сохранён отдельно", ScriptSets.Load(home, game).Sets.Count == 0 && File.ReadAllText(file + ".bad") == "{сломано");
     }
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
@@ -1301,6 +1356,10 @@ static class Tests
 
         logs(good, start + at(299) + " | [info] ExitProcess intercepted, exit code 0\n");
         Check("разбор: обычный выход", read(0, null).Kind == EndKind.Normal && read(0xC0000005, null).Kind == EndKind.Normal);
+        Func<uint?, int?, bool> worked = (code, minutes) => CrashReader.Read(run, game, code, minutes == null ? (DateTime?)null : started.AddMinutes(minutes.Value), null, official).Worked;
+        Check("поработала: видно по коду выхода и по журналу", worked(0, 5) && worked(null, null) && worked(0xC0000005, 5));
+        Check("поработала: закрыли слишком быстро", !worked(0, 2));
+        logs(good, start); Check("поработала: вылет и неизвестный конец не считаются", !worked(0xC0000005, 5) && !worked(null, null) && !worked(1, 5));
         logs(good, start);
         var c = read(0xC0000005, null);
         Check("разбор: нет признаков, нет и виновника", c.Kind == EndKind.Crash && c.Who == CulpritKind.Unknown && c.Verdict.Contains("не удалось") && c.CanSkipScripts && c.Facts.Any(f => f.Contains("5 мин")), c.Verdict);

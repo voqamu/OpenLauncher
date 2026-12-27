@@ -17,7 +17,7 @@ An unofficial open-source launcher for Arizona RP and Rodina RP: server list wit
 
 - **Download the game from scratch** into the launcher folder and keep it updated. A game installed by the official launcher is still updated by that launcher.
 - **[Portable mode](#portable-mode):** the launcher, the game and its settings live in one folder.
-- **MoonLoader and mods:** installs MoonLoader with popular libraries, turns scripts on and off, and shows which libraries they are missing.
+- **MoonLoader and mods:** installs MoonLoader with popular libraries, turns scripts on and off one by one or in sets, and shows which libraries they are missing. If the game breaks after a change, it puts the scripts back as they were.
 - **Repair («Починить игру»):** finds damaged and missing files and downloads only those.
 - **Reset («Сбросить игру»):** moves MoonLoader, scripts and mods to a backup folder and gives you a clean game.
 - **Crash help:** if the game crashes, the launcher reads the logs, names the likely culprit and offers to start the game once without scripts.

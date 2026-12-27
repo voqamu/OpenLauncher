@@ -24,6 +24,33 @@
       </StackPanel>
     </Border>
 
+    <Border x:Name="SetsBar" DockPanel.Dock="Top" Background="{DynamicResource Panel}" CornerRadius="10" Padding="16,10" Margin="0,0,0,12">
+      <StackPanel>
+        <DockPanel>
+          <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="12,0,0,0">
+            <Button x:Name="RestoreScripts" Content="Вернуть как было" Margin="0,0,8,0"/>
+            <Button x:Name="NewSet" Content="Создать набор"/>
+          </StackPanel>
+          <TextBlock Text="Наборы скриптов" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        </DockPanel>
+        <TextBlock x:Name="SetsHint" Text="Соберите скрипты в набор, чтобы включать и выключать их вместе." Style="{DynamicResource Note}" Margin="0,6,0,0"/>
+        <ScrollViewer x:Name="SetsList" MaxHeight="124" VerticalScrollBarVisibility="Auto" Margin="0,6,0,0" Focusable="False">
+          <ItemsControl x:Name="Sets">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <DockPanel Margin="0,3,4,3">
+                  <Button Content="Изменить" Tag="{Binding}" DockPanel.Dock="Right" FontSize="13" Padding="10,5" Margin="12,0,0,0" AutomationProperties.Name="{Binding EditName}"/>
+                  <CheckBox IsChecked="{Binding On, Mode=OneWay}" IsEnabled="{Binding CanSwitch}" Tag="{Binding}" Margin="0" ToolTip="{Binding Hint}" AutomationProperties.Name="{Binding SwitchName}">
+                    <TextBlock TextTrimming="CharacterEllipsis"><Run Text="{Binding Name, Mode=OneWay}"/><Run Text="{Binding Details, Mode=OneWay}" Foreground="{DynamicResource Muted}" FontSize="13"/></TextBlock>
+                  </CheckBox>
+                </DockPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </StackPanel>
+    </Border>
+
     <StackPanel DockPanel.Dock="Bottom">
       <TextBlock x:Name="Status" Margin="0,10,0,0" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
       <WrapPanel Margin="0,12,0,-8">

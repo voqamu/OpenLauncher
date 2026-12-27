@@ -1,6 +1,7 @@
-// Раздел «Моды». Разметка лежит в ModsPanel.xaml, работа с файлами в Mods.cs.
+// Раздел «Моды». Разметка лежит в ModsPanel.xaml, работа с файлами в Mods.cs, наборы в ScriptSets.cs.
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -13,6 +14,32 @@ using System.Windows.Markup;
 
 namespace OpenLauncher
 {
+    /// <summary>Строка набора: включён ли он, видно по самим файлам, отдельно это не хранится.</summary>
+    public sealed class SetRow : INotifyPropertyChanged
+    {
+        public event PropertyChangedEventHandler PropertyChanged;
+
+        public ScriptSet Set;
+        private int on, total;
+
+        public string Name { get { return Set.Name; } }
+        /// <summary>Включены все скрипты набора, которые есть в папке.</summary>
+        public bool On { get { return total > 0 && on == total; } }
+        public bool CanSwitch { get { return total > 0; } }
+        public string Details { get { return "  ·  " + (total == 0 ? "этих скриптов сейчас нет в папке" : on > 0 && on < total ? "включено " + on + " из " + total : "скриптов: " + total); } }
+        public string Hint { get { return string.Join("\n", Set.Files.Take(15)) + (Set.Files.Count > 15 ? "\nи ещё " + (Set.Files.Count - 15) : ""); } }
+        public string SwitchName { get { return "Включить набор " + Name; } }
+        public string EditName { get { return "Изменить набор " + Name; } }
+
+        public void Count(List<ModFile> mods)
+        {
+            var files = Set.In(mods).GroupBy(m => m.FileName, StringComparer.OrdinalIgnoreCase).ToList();
+            total = files.Count;
+            on = files.Count(g => g.Any(m => m.Enabled));
+            if (PropertyChanged != null) PropertyChanged(this, new PropertyChangedEventArgs(null)); // всё сразу. При ошибке переключатель вернётся обратно
+        }
+    }
+
     public sealed class ModsView
     {
         public readonly UserControl View;
@@ -20,17 +47,23 @@ namespace OpenLauncher
         private readonly Window Window;
         /// <summary>Вопрос «да или нет». Проверки подставляют сюда готовый ответ.</summary>
         public Func<string, bool> Confirm;
+        /// <summary>Окно набора: сам набор (null, если новый) и остальные. Возвращает null, если игрок передумал, или набор без Files, если его нужно удалить. Проверки подставляют готовый ответ.</summary>
+        public Func<ScriptSet, List<ScriptSet>, ScriptSet> AskSet;
 
         private readonly Project project;
         public string Game { get { return game; } }
-        private readonly string game, folder, store;
+        private readonly string game, folder, store, launcher;
         private readonly ItemsControl items;
         private readonly TextBlock status;
         private List<ModFile> mods = new List<ModFile>();
+        private GameScripts known;                       // наборы и «как было». null, если файл с ними не прочитался
+        private List<SetRow> sets = new List<SetRow>();
 
         /// <param name="moonLoaderStore">Куда скачивать MoonLoader.</param>
-        public ModsView(Project current, string gameFolder, Window owner, string moonLoaderStore)
+        /// <param name="launcherFolder">Где лежит файл с наборами.</param>
+        public ModsView(Project current, string gameFolder, Window owner, string moonLoaderStore, string launcherFolder)
         {
+            launcher = launcherFolder;
             project = current;
             game = gameFolder;
             store = moonLoaderStore;
@@ -57,6 +90,28 @@ namespace OpenLauncher
             items.AddHandler(ToggleButton.UncheckedEvent, switched);
             Get<Button>("EnableAll").Click += (s, e) => Switch(mods, true);
             Get<Button>("DisableAll").Click += (s, e) => Switch(mods, false);
+            var setItems = Get<ItemsControl>("Sets");
+            setItems.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((s, e) =>
+            {
+                var button = e.OriginalSource as Button;
+                if (button != null && button.Tag is SetRow) EditSet(((SetRow)button.Tag).Set);
+            }));
+            RoutedEventHandler setSwitched = (s, e) =>
+            {
+                var box = e.OriginalSource as CheckBox;
+                var row = box == null ? null : box.Tag as SetRow;
+                if (row != null && row.On != box.IsChecked) SwitchSet(row.Set, box.IsChecked == true);
+            };
+            setItems.AddHandler(ToggleButton.CheckedEvent, setSwitched);
+            setItems.AddHandler(ToggleButton.UncheckedEvent, setSwitched);
+            Get<Button>("NewSet").Click += (s, e) => EditSet(null);
+            Get<Button>("RestoreScripts").Click += (s, e) => Restore();
+            AskSet = (set, all) =>
+            {
+                var view = new SetView(set, all, mods, Window);
+                var answer = view.Ask();
+                return view.WantsDelete ? new ScriptSet { Name = set.Name } : answer;
+            };
             Get<Button>("Add").Click += (s, e) => Browse();
             Get<Button>("AddLibrary").Click += (s, e) => BrowseLibrary();
             Get<Button>("OpenFolder").Click += (s, e) => OpenFolder();
@@ -86,6 +141,7 @@ namespace OpenLauncher
             try { mods = Mods.Find(folder); }
             catch (Exception e) { mods = new List<ModFile>(); Say("Не удалось прочитать папку " + Mods.FolderName + ": " + e.Message); }
             items.ItemsSource = mods;
+            LoadSets();
 
             var empty = Get<TextBlock>("Empty");
             empty.Text = exists ? "Скриптов пока нет. Нажмите «Добавить скрипт» или перетащите сюда файл .lua." : "В папке игры нет " + Mods.FolderName + ". Нажмите «Установить MoonLoader».";
@@ -100,6 +156,8 @@ namespace OpenLauncher
             Get<TextBlock>("Count").Text = "Включено " + mods.Count(m => m.Enabled) + " из " + mods.Count + (broken > 0 ? ", чего-то не хватает: " + broken : "") + (MoonLoader.IsInstalled(game) ? ". MoonLoader установлен" : "");
             Get<Button>("EnableAll").IsEnabled = mods.Any(m => !m.Enabled);
             Get<Button>("DisableAll").IsEnabled = mods.Any(m => m.Enabled);
+            foreach (var row in sets) row.Count(mods);
+            Get<Button>("RestoreScripts").Visibility = known != null && !ScriptSets.Plan(known, mods).IsEmpty ? Visibility.Visible : Visibility.Collapsed;
             ShowNeeds();
         }
 
@@ -127,17 +185,99 @@ namespace OpenLauncher
         private void Switch(IEnumerable<ModFile> which, bool enabled)
         {
             var changed = which.Where(m => m.Enabled != enabled).ToList();
+            var none = new List<ModFile>();
+            Change(enabled ? changed : none, enabled ? none : changed, done =>
+                changed.Count == 1 ? changed[0].Title + (enabled ? ": включён." : ": выключен.") : (enabled ? "Включено скриптов: " : "Выключено скриптов: ") + done + ".");
+        }
+
+        /// <summary>Выключает одни скрипты и включает другие. Перед этим запоминает, как было.</summary>
+        /// <param name="what">Что сказать, если всё получилось. Получает число изменённых скриптов.</param>
+        private void Change(List<ModFile> enable, List<ModFile> disable, Func<int, string> what)
+        {
+            if (enable.Count + disable.Count == 0) return;
+            var note = Remember();
             var errors = new List<string>();
-            foreach (var m in changed)
+            foreach (var m in disable.Concat(enable).ToList())
             {
-                try { Mods.SetEnabled(m, enabled); }
+                try { Mods.SetEnabled(m, !m.Enabled); }
                 catch (Exception e) { errors.Add(m.Title + ": " + e.Message); }
                 m.NotifyEnabled(); // при ошибке переключатель вернётся обратно
             }
             Mods.RecheckImports(mods, folder);
             ShowCount();
-            var what = changed.Count == 1 ? changed[0].Title + (enabled ? ": включён." : ": выключен.") : (enabled ? "Включено скриптов: " : "Выключено скриптов: ") + (changed.Count - errors.Count) + ".";
-            Say(errors.Count > 0 ? "Не получилось: " + string.Join("; ", errors) : what + WhenApplied());
+            Say((errors.Count > 0 ? "Не получилось: " + string.Join("; ", errors) + "." : what(enable.Count + disable.Count) + WhenApplied()) + note);
+        }
+
+        // ---------- Наборы и «Вернуть как было» ----------
+
+        private void LoadSets()
+        {
+            try { known = ScriptSets.Load(launcher, game); }
+            catch (Exception e) { known = null; Say("Не удалось прочитать наборы скриптов: " + e.Message); }
+            sets = known == null ? new List<SetRow>() : known.Sets.Select(s => new SetRow { Set = s }).ToList();
+            Get<ItemsControl>("Sets").ItemsSource = sets;
+            Get<ScrollViewer>("SetsList").Visibility = sets.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            Get<TextBlock>("SetsHint").Visibility = sets.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+            Get<Button>("NewSet").IsEnabled = known != null && mods.Count > 0;
+            Get<Border>("SetsBar").Visibility = mods.Count > 0 || sets.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>Запоминает нынешнее состояние, если нужно. Неудача не мешает менять скрипты, но о ней говорится.</summary>
+        private string Remember()
+        {
+            try
+            {
+                ScriptSets.Remember(launcher, game, mods);
+                known = ScriptSets.Load(launcher, game);
+                return "";
+            }
+            catch (Exception e) { return " Запомнить, как было, не удалось: " + e.Message; }
+        }
+
+        private void SwitchSet(ScriptSet set, bool enabled)
+        {
+            var which = ScriptSets.ToSwitch(set.In(mods), enabled);
+            var none = new List<ModFile>();
+            Change(enabled ? which : none, enabled ? none : which, done => "Набор «" + set.Name + "» " + (enabled ? "включён" : "выключен") + ", изменено скриптов: " + done + ".");
+        }
+
+        private void EditSet(ScriptSet set)
+        {
+            var answer = AskSet(set, known.Sets);
+            if (answer == null) return;
+            var delete = answer.Files == null;
+            if (delete && !Confirm("Удалить набор «" + set.Name + "»?\n\nСами скрипты останутся такими, как сейчас.")) return;
+            try
+            {
+                ScriptSets.Update(launcher, game, g =>
+                {
+                    var at = set == null ? -1 : g.Sets.FindIndex(s => s.Name == set.Name);
+                    if (at >= 0) g.Sets.RemoveAt(at);
+                    if (!delete) g.Sets.Insert(at >= 0 ? at : g.Sets.Count, answer);
+                });
+                Refresh();
+                Say(delete ? "Набор «" + set.Name + "» удалён, скрипты не изменились." : "Набор «" + answer.Name + "» сохранён, скрипты не изменились.");
+            }
+            catch (Exception e) { Refresh(); Say("Не удалось сохранить набор: " + e.Message); }
+        }
+
+        /// <summary>Возвращает скрипты к состоянию до изменений. Сначала показывает, что поменяется.</summary>
+        public void Restore()
+        {
+            Refresh();
+            var plan = known == null ? new RestorePlan() : ScriptSets.Plan(known, mods);
+            if (plan.IsEmpty) { Say("Скрипты уже такие, как были."); return; }
+            var saved = plan.Saved.ToLocalTime();
+            if (!Confirm("Вернуть скрипты как было " + saved.ToString("d MMMM", System.Globalization.CultureInfo.GetCultureInfo("ru-RU")) + " в " + saved.ToString("HH:mm") + "?\n\n" +
+                (plan.Enable.Count > 0 ? "Включатся: " + Titles(plan.Enable) + ".\n" : "") + (plan.Disable.Count > 0 ? "Выключатся: " + Titles(plan.Disable) + ".\n" : "") +
+                (plan.Lost.Count > 0 ? "Этих файлов больше нет, посмотрите в корзине: " + string.Join(", ", plan.Lost.Take(8)) + (plan.Lost.Count > 8 ? " и ещё " + (plan.Lost.Count - 8) : "") + ".\n" : "") +
+                "\nСами файлы не удаляются и не меняются.")) return;
+            Change(plan.Enable, plan.Disable, done => "Скрипты снова как были, изменено: " + done + ".");
+        }
+
+        private static string Titles(List<ModFile> which)
+        {
+            return string.Join(", ", which.Take(12).Select(m => m.Title)) + (which.Count > 12 ? " и ещё " + (which.Count - 12) : "");
         }
 
         private static string WhenApplied()
@@ -148,11 +288,12 @@ namespace OpenLauncher
         private void Delete(ModFile mod)
         {
             if (!Confirm("Удалить «" + mod.Title + "» в корзину?\n\nЕсли скрипт просто не нужен сейчас, его можно выключить.")) return;
+            var note = Remember();
             try
             {
                 Mods.Recycle(mod.FullPath);
                 Refresh();
-                Say(mod.Title + ": перемещён в корзину." + WhenApplied());
+                Say(mod.Title + ": перемещён в корзину." + WhenApplied() + note);
             }
             catch (Exception e) { Refresh(); Say("Не удалось удалить " + mod.Title + ": " + e.Message); }
         }
@@ -221,6 +362,7 @@ namespace OpenLauncher
             if (!Directory.Exists(folder)) return;
             var added = new List<string>();
             var errors = new List<string>();
+            var note = Remember(); // новый скрипт тоже может сломать игру
             foreach (var f in files)
             {
                 var name = Path.GetFileName(f);
@@ -240,7 +382,7 @@ namespace OpenLauncher
             var missing = fresh.SelectMany(m => m.Missing).Distinct().ToList();
             if (missing.Count > 0) text = "Не хватает библиотек: " + string.Join(", ", missing) + ". Без них скрипт не запустится, нажмите " + Buttons(missing) + ". " + text;
             if (errors.Count > 0) text = (text + " Не получилось: " + string.Join("; ", errors)).Trim();
-            if (text.Length > 0) Say(text);
+            if (text.Length > 0) Say(text + note);
         }
 
         /// <summary>Какой кнопкой поставить эти библиотеки.</summary>
