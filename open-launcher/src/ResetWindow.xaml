@@ -1,14 +1,14 @@
-<!-- Стили и цвета берутся из MainWindow.xaml, поэтому здесь DynamicResource -->
+<!-- Стили и цвета берутся из Theme.xaml, поэтому здесь DynamicResource -->
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Сбросить игру" Width="720" Height="620" MinWidth="560" MinHeight="460"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        Background="#15171C" Foreground="#E9EBF0" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True">
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True">
   <DockPanel Margin="16">
     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
       <TextBlock x:Name="Heading" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
       <TextBox x:Name="GameFolder" IsReadOnly="True" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.Name="Папка игры, которую затронет сброс"/>
-      <TextBlock x:Name="Foreign" Foreground="#FFB4A8" FontSize="13" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+      <TextBlock x:Name="Foreign" Foreground="{DynamicResource Warn}" FontSize="13" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
       <TextBlock x:Name="Summary" Margin="0,8,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
     </StackPanel>
 
@@ -17,12 +17,12 @@
       <TextBlock x:Name="Stays" Foreground="{DynamicResource Muted}" FontSize="13" Margin="0,8,0,0" TextWrapping="Wrap"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
         <Button x:Name="Cancel" Content="Отмена" IsCancel="True" IsDefault="True"/>
-        <Button x:Name="Reset" Content="Сбросить игру" Margin="8,0,0,0" Background="{DynamicResource Accent}" Foreground="#15171C"/>
+        <Button x:Name="Reset" Content="Сбросить игру" Margin="8,0,0,0" Style="{DynamicResource Main}"/>
       </StackPanel>
     </StackPanel>
 
     <Border Background="{DynamicResource Panel}" CornerRadius="10" Padding="6">
-      <ListBox x:Name="Files" Background="Transparent" BorderThickness="0" Foreground="#E9EBF0" AutomationProperties.Name="Что изменится"
+      <ListBox x:Name="Files" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Ink}" AutomationProperties.Name="Что изменится"
                ScrollViewer.HorizontalScrollBarVisibility="Disabled">
         <ListBox.ItemContainerStyle>
           <Style TargetType="ListBoxItem">
@@ -37,7 +37,7 @@
             <TextBlock x:Name="Line" Text="{Binding Text}" FontSize="13" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
             <DataTemplate.Triggers>
               <DataTrigger Binding="{Binding Title}" Value="True">
-                <Setter TargetName="Line" Property="Foreground" Value="#E9EBF0"/>
+                <Setter TargetName="Line" Property="Foreground" Value="{DynamicResource Ink}"/>
                 <Setter TargetName="Line" Property="FontWeight" Value="SemiBold"/>
                 <Setter TargetName="Line" Property="FontSize" Value="14"/>
                 <Setter TargetName="Line" Property="Margin" Value="0,8,0,4"/>

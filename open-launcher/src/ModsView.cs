@@ -1,4 +1,4 @@
-// Окно «Моды». Разметка лежит в ModsWindow.xaml, работа с файлами в Mods.cs.
+// Раздел «Моды». Разметка лежит в ModsPanel.xaml, работа с файлами в Mods.cs.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -15,11 +15,14 @@ namespace OpenLauncher
 {
     public sealed class ModsView
     {
-        public readonly Window Window;
+        public readonly UserControl View;
+        /// <summary>Главное окно, поверх него открываются вопросы и выбор файлов.</summary>
+        private readonly Window Window;
         /// <summary>Вопрос «да или нет». Проверки подставляют сюда готовый ответ.</summary>
         public Func<string, bool> Confirm;
 
         private readonly Project project;
+        public string Game { get { return game; } }
         private readonly string game, folder, store;
         private readonly ItemsControl items;
         private readonly TextBlock status;
@@ -32,10 +35,9 @@ namespace OpenLauncher
             game = gameFolder;
             store = moonLoaderStore;
             folder = Mods.FolderOf(gameFolder);
-            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("ModsWindow.xaml"))
-                Window = (Window)XamlReader.Load(s);
-            Window.Resources.MergedDictionaries.Add(owner.Resources); // общие стили и цвет оформления
-            Window.Owner = owner;
+            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("ModsPanel.xaml"))
+                View = (UserControl)XamlReader.Load(s);
+            Window = owner;
             items = Get<ItemsControl>("Items");
             status = Get<TextBlock>("Status");
 
@@ -60,25 +62,25 @@ namespace OpenLauncher
             Get<Button>("OpenFolder").Click += (s, e) => OpenFolder();
             Get<Button>("GetMoonLoader").Click += async (s, e) => await GetMoonLoaderAsync();
             Get<Button>("GetLibraries").Click += async (s, e) => await GetLibrariesAsync();
-            Confirm = text => MessageBox.Show(Window, text, "Моды", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
-            Window.Drop += (s, e) =>
+            Confirm = text => AskView.Ask(Window, Window.Resources, text, false);
+            View.Drop += (s, e) =>
             {
                 var files = e.Data.GetData(DataFormats.FileDrop) as string[];
                 if (files != null) Drop(files);
             };
-            Window.Activated += (s, e) => Refresh(); // файлы могли поменять в Проводнике
             Refresh();
         }
 
-        /// <summary>Идёт установка MoonLoader или библиотек. Она продолжается, даже если окно закрыли.</summary>
+        /// <summary>Идёт установка MoonLoader или библиотек. Она продолжается, даже если открыт другой раздел.</summary>
         public bool Working { get { return !Get<Button>("GetMoonLoader").IsEnabled || !Get<Button>("GetLibraries").IsEnabled; } }
 
         private T Get<T>(string name) where T : class
         {
-            return (T)Window.FindName(name);
+            return (T)View.FindName(name);
         }
 
-        private void Refresh()
+        /// <summary>Перечитывает папку: файлы могли поменять в Проводнике.</summary>
+        public void Refresh()
         {
             var exists = Directory.Exists(folder);
             try { mods = Mods.Find(folder); }
@@ -95,7 +97,7 @@ namespace OpenLauncher
         private void ShowCount()
         {
             var broken = mods.Count(m => m.Enabled && m.HasProblem);
-            Get<TextBlock>("Count").Text = "Включено " + mods.Count(m => m.Enabled) + " из " + mods.Count + (broken > 0 ? ", чего-то не хватает: " + broken : "");
+            Get<TextBlock>("Count").Text = "Включено " + mods.Count(m => m.Enabled) + " из " + mods.Count + (broken > 0 ? ", чего-то не хватает: " + broken : "") + (MoonLoader.IsInstalled(game) ? ". MoonLoader установлен" : "");
             Get<Button>("EnableAll").IsEnabled = mods.Any(m => !m.Enabled);
             Get<Button>("DisableAll").IsEnabled = mods.Any(m => m.Enabled);
             ShowNeeds();
@@ -145,8 +147,7 @@ namespace OpenLauncher
 
         private void Delete(ModFile mod)
         {
-            if (MessageBox.Show(Window, "Удалить «" + mod.Title + "» в корзину?\n\nЕсли скрипт просто не нужен сейчас, его можно выключить.", "Моды",
-                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            if (!Confirm("Удалить «" + mod.Title + "» в корзину?\n\nЕсли скрипт просто не нужен сейчас, его можно выключить.")) return;
             try
             {
                 Mods.Recycle(mod.FullPath);
@@ -225,8 +226,7 @@ namespace OpenLauncher
                 var name = Path.GetFileName(f);
                 try
                 {
-                    if (Mods.Existing(f, folder) != null && MessageBox.Show(Window, name + " уже установлен. Заменить? Прежний файл уйдёт в корзину.", "Моды",
-                        MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) continue;
+                    if (Mods.Existing(f, folder) != null && !Confirm(name + " уже установлен. Заменить? Прежний файл уйдёт в корзину.")) continue;
                     Mods.Add(f, folder, Mods.Recycle);
                     added.Add(name);
                 }

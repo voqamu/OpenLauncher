@@ -35,7 +35,7 @@ static class Tests
                 new Action[] { () => SystemLibraries(dir), // первой: дальше все запуски игры идут уже с этой защитой
                     () => StartAndShortcut(dir), () => Dlls(dir), () => PortableMode(dir), () => StartFromShortcut(dir), () => GameEnds(dir) },
                 new Action[] { Arguments, Servers, () => SettingsFile(dir), () => Files(dir), () => Scripts(dir), () => OldAndNewGraphics(dir), () => ModernCorePlugin(dir), () => GameUpdating(dir), () => FullCheckAndReset(dir), () => LauncherUpdate(dir) },
-                new Action[] { () => BigDownload(dir), () => MoonLoaderSetup(dir), () => ScriptLibraries(dir), () => KnownLibraries(dir), () => ProjectModSet(dir), () => ScriptDirectives(dir), Pings, () => OwnArguments(dir), CrashKinds, () => CrashReasons(dir), () => WithoutScripts(dir), () => OwnCrashLog(dir) }
+                new Action[] { () => BigDownload(dir), () => MoonLoaderSetup(dir), () => ScriptLibraries(dir), () => KnownLibraries(dir), () => ProjectModSet(dir), () => ScriptDirectives(dir), Pings, () => OwnArguments(dir), Colors, Questions, CrashKinds, () => CrashReasons(dir), () => WithoutScripts(dir), () => OwnCrashLog(dir) }
             };
             var part = Array.IndexOf(argv, "--part");
             foreach (var test in part < 0 ? parts.SelectMany(p => p) : parts[int.Parse(argv[part + 1]) - 1]) test();
@@ -93,6 +93,51 @@ static class Tests
         Check("чужой формат даёт понятную ошибку", Throws(() => ServerList.Parse("[]")) && Throws(() => ServerList.Parse("<html>")));
     }
 
+    /// <summary>Текст читается в любой палитре, в любой час и на любом сервере.</summary>
+    static void Colors()
+    {
+        var worst = new Dictionary<string, double>();
+        var where = "";
+        Action<string, Rgb, Rgb, string> add = (name, a, b, at) =>
+        {
+            var c = Rgb.Contrast(a, b);
+            double old;
+            if (worst.TryGetValue(name, out old) && old <= c) return;
+            worst[name] = c;
+            if (c < 4.5) where += name + " " + at + "; ";
+        };
+        var white = Rgb.Parse("#FFFFFF");
+        foreach (var light in new[] { false, true })
+            foreach (var palette in Palettes.All)
+                for (var i = 0; i <= 100; i++)
+                {
+                    var server = new Server { Number = i + 1, Online = i * 10, MaxPlayers = 1000 };
+                    var look = Palettes.Compute(palette, light, i * .24, Palettes.Accents[i % 5], server);
+                    var at = palette + (light ? " светлая " : " тёмная ") + i;
+                    foreach (var bg in new[] { look.Bg, look.Rail, look.Panel, look.Field, look.Selected, look.RailSelected }) { add("текст", look.Ink, bg, at); add("пояснения", look.Muted, bg, at); }
+                    foreach (var bg in new[] { look.Bg, look.Panel, look.Selected }) add("цвет оформления", look.Accent, bg, at);
+                    add("кнопка", look.OnAccent, look.Accent, at);
+                    add("предупреждение", look.Warn, look.Bg, at);
+                    add("панель", white, look.Top, at); add("панель", white, look.Middle, at); add("панель", white, look.Top.Mix(look.Middle, .5), at);
+                    if (palette != Palettes.Sky) add("панель", white, look.Bottom, at); // у неба внизу пейзаж, текста там нет
+                }
+        Check("текст читается во всех палитрах", where.Length == 0, where);
+        Check("неизвестная палитра и чужой цвет не ломают окно", Palettes.Compute("???", false, 30, "красный", null).Palette == Palettes.Sky && !Throws(() => Palettes.Compute(Palettes.Own, true, -5, null, null)));
+        Check("сервер без мест не ломает расчёт", Palettes.Fullness(new Server { Online = 5 }) == 0 && Palettes.Fullness(new Server { Online = 50, MaxPlayers = 10 }) == 1);
+    }
+
+    static void Questions()
+    {
+        var q = Question.Parse("Починить игру Arizona?\n\nПапка: D:\\Игры");
+        Check("вопрос: заголовок и кнопка", q.Title == "Починить игру Arizona?" && q.Text == "Папка: D:\\Игры" && q.Yes == "Починить" && q.No == "Отмена");
+        q = Question.Parse("Уже есть, но отличается: x. Заменить? Прежние файлы уйдут в корзину.");
+        Check("вопрос в середине текста", q.Title == "" && q.Text.StartsWith("Уже есть") && q.Yes == "Заменить");
+        q = Question.Parse("Игра уже запущена. Запустить ещё одну копию?");
+        Check("вопрос в конце текста", q.Title == "" && q.Yes == "Запустить" && q.No == "Отмена");
+        q = Question.Parse("Всё верно?");
+        Check("вопрос без глагола", q.Yes == "Да" && q.No == "Нет");
+    }
+
     static void SettingsFile(string dir)
     {
         var p = Path.Combine(dir, "settings.json");
@@ -108,6 +153,7 @@ static class Tests
         r = Settings.Load(p);
         Check("настройки прошлой версии читаются", r.Nick == "Old_Player" && r.Options["-x"] && r.ReserveCdn.SequenceEqual(new[] { false, false, false }));
         Check("у прошлой версии память и CDN прежние, проверка включена", r.Memory == 2048 && !r.OmitCdn && r.CheckUpdates);
+        Check("у прошлой версии палитра по умолчанию", r.Palette == Palettes.Sky && !r.LightLook && r.Animation && !r.LookChosen);
         new Settings { Memory = 0, OmitCdn = true, CheckUpdates = false }.Save(p);
         r = Settings.Load(p);
         Check("«не задавать» сохраняется", r.Memory == 0 && r.OmitCdn && !r.CheckUpdates && !r.WithMoonLoader);

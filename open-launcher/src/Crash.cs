@@ -231,7 +231,7 @@ namespace OpenLauncher
         /// <param name="broken">Игра загрузила свои данные не полностью.</param>
         private static void Decide(CrashReport report, string module, Place place, ScriptLog.Trouble suspect, bool broken, bool modernCore)
         {
-            const string try1 = "Нажмите «Запустить без скриптов». Если игра перестанет вылетать, дело в скриптах: выключите их в окне «Моды» и включайте по одному.";
+            const string try1 = "Нажмите «Запустить без скриптов». Если игра перестанет вылетать, дело в скриптах: выключите их в разделе «Моды» и включайте по одному.";
             const string repair = "Нажмите «Починить игру»: лаунчер проверит файлы игры и заменит повреждённые.";
             if (place == Place.ModernCore || place == Place.OwnDll || place == Place.Plugin)
             {
@@ -247,13 +247,13 @@ namespace OpenLauncher
                 report.Who = CulpritKind.Script;
                 report.Culprit = suspect.File;
                 report.Verdict = "Вероятно, виноват скрипт " + suspect.File + ".";
-                report.Advice.Add("Выключите его в окне «Моды»" + (report.CanSkipScripts ? " или сначала проверьте догадку кнопкой «Запустить без скриптов»." : "."));
+                report.Advice.Add("Выключите его в разделе «Моды»" + (report.CanSkipScripts ? " или сначала проверьте догадку кнопкой «Запустить без скриптов»." : "."));
             }
             else if (place == Place.Scripts)
             {
                 report.Who = CulpritKind.Scripts;
                 report.Verdict = "Вероятно, виноват один из скриптов MoonLoader, но какой, не видно.";
-                report.Advice.Add(report.CanSkipScripts ? try1 : "Выключите скрипты в окне «Моды» и включайте по одному.");
+                report.Advice.Add(report.CanSkipScripts ? try1 : "Выключите скрипты в разделе «Моды» и включайте по одному.");
             }
             else if (place == Place.Driver)
             {

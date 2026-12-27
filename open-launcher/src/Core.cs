@@ -101,6 +101,14 @@ namespace OpenLauncher
         public string OnlineText { get { return Online + " / " + MaxPlayers; } }
         public string QueueText { get { return Queue > 0 ? "очередь " + Queue : ""; } }
 
+        /// <summary>Кисть полоски онлайна, её выбирает окно.</summary>
+        public object BarFill { get; private set; }
+        public void SetBarFill(object brush)
+        {
+            BarFill = brush;
+            if (PropertyChanged != null) PropertyChanged(this, new PropertyChangedEventArgs("BarFill"));
+        }
+
         // Пинг приходит позже остального, поэтому список узнаёт о нём отдельно.
         public event PropertyChangedEventHandler PropertyChanged;
         private long? ping;
@@ -251,6 +259,12 @@ namespace OpenLauncher
         public List<string> Nicks { get; set; }
         public int Memory { get; set; }
         public string Accent { get; set; }
+        /// <summary>Палитра окна, имена в Palettes.All.</summary>
+        public string Palette { get; set; }
+        public bool LightLook { get; set; }
+        public bool Animation { get; set; }
+        /// <summary>Игрок уже видел предложение выбрать оформление.</summary>
+        public bool LookChosen { get; set; }
         public bool CloseAfterStart { get; set; }
         public Dictionary<string, string> GameFolders { get; set; }
         public Dictionary<string, int> LastServer { get; set; }
@@ -283,6 +297,7 @@ namespace OpenLauncher
             Nick = "";
             Memory = 2048;
             Accent = "#FF8A3D";
+            Animation = true;
             CheckUpdates = true;
             Normalize();
         }
@@ -298,6 +313,7 @@ namespace OpenLauncher
             if (ReserveCdn == null || ReserveCdn.Count != Cdn.Kinds.Length) ReserveCdn = Cdn.Kinds.Select(k => false).ToList();
             if (Array.IndexOf(Launch.MemoryChoices, Memory) < 0) Memory = 2048;
             Nick = Nick ?? "";
+            Palette = Palettes.Known(Palette);
             ExtraArguments = ExtraArguments ?? "";
         }
 
