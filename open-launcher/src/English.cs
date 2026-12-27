@@ -38,7 +38,7 @@ namespace OpenLauncher
             { "Открыть страницу выпуска в браузере", "Open the release page in the browser" },
             { "Не сейчас", "Not now" },
             { "Не напоминать об этой версии. Обновиться можно и позже, кнопкой в разделе «Лаунчер»", "Do not remind me about this version. You can update later with the button in the “Launcher” section" },
-            { "Обновить", "Refresh" },
+            { "Обновить", "Update" },
             { "Обновить онлайн и пинг", "Refresh player counts and ping" },
             { "PayDay приходит каждые полчаса, в :00 и :30.\nВремя считается по часам вашего компьютера", "PayDay comes every half hour, at :00 and :30.\nThe time is taken from your computer's clock" },
             { "Поиск сервера", "Find a server" },
