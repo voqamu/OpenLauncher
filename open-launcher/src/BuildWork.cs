@@ -65,7 +65,7 @@ namespace OpenLauncher
             catch (Exception e)
             {
                 rows = new List<BuildRow>();
-                if (!discarded) Say(L.T("Не удалось прочитать список сборок: {0}.", Reason(e)));
+                if (!discarded) Fail(L.T("Не удалось прочитать список сборок: {0}.", Reason(e)));
             }
             if (number != buildsShown || discarded) return; // список уже показывают заново
             builds.Show(rows, searching ? L.T("Ищу игру...") : L.T("Сначала нужна игра: скачайте её или укажите папку в разделе «Файлы игры»."), switching, game != null);
@@ -73,6 +73,12 @@ namespace OpenLauncher
             var note = Get<TextBlock>("ChosenBuild");
             note.Visibility = chosen == null ? Visibility.Collapsed : Visibility.Visible;
             if (chosen != null) { note.Text = L.T("Сборка: {0}", chosen.Name); note.ToolTip = chosen.Path; }
+            var inMenu = Get<TextBlock>("MenuBuild");
+            inMenu.Visibility = note.Visibility;
+            inMenu.Text = note.Text;
+            buildName = chosen == null ? "" : chosen.Name;
+            if (mods != null) mods.Build = buildName;
+            ShowNick();
         }
 
         /// <summary>Записывает в список прежнюю и новую папку, чтобы обе остались под рукой.</summary>
@@ -85,7 +91,7 @@ namespace OpenLauncher
                     list.Add(new GameBuild { Project = current.Id, Name = Builds.FreeName(list, name ?? (list.Count == 0 ? L.T("Основная") : L.T("Сборка"))), Folder = Portable.ToSaved(now, folder) });
                 Builds.Save(folder, current, list);
             }
-            catch (Exception e) { Say(L.T("Не удалось сохранить список сборок: {0}.", Reason(e))); }
+            catch (Exception e) { Fail(L.T("Не удалось сохранить список сборок: {0}.", Reason(e))); }
         }
 
         /// <summary>Можно ли сейчас менять файлы и сборки. Если нет, говорит почему.</summary>
@@ -145,7 +151,7 @@ namespace OpenLauncher
                 Builds.Save(folder, project, list);
                 Say(L.T("Сборка теперь называется «{0}».", q.Name));
             }
-            catch (Exception e) { Say(L.T("Не удалось сохранить список сборок: {0}.", Reason(e))); }
+            catch (Exception e) { Fail(L.T("Не удалось сохранить список сборок: {0}.", Reason(e))); }
             ShowBuilds();
         }
 
@@ -159,14 +165,14 @@ namespace OpenLauncher
                 Builds.Save(folder, project, Builds.List(folder, project, GameFolder).Where(b => !b.Folder.Equals(row.Build.Folder, StringComparison.OrdinalIgnoreCase)).ToList());
                 Say(L.T("Сборка «{0}» убрана из списка, файлы на месте.", row.Name));
             }
-            catch (Exception e) { Say(L.T("Не удалось сохранить список сборок: {0}.", Reason(e))); }
+            catch (Exception e) { Fail(L.T("Не удалось сохранить список сборок: {0}.", Reason(e))); }
             ShowBuilds();
         }
 
         private void OpenBuildFolder(BuildRow row)
         {
             try { using (System.Diagnostics.Process.Start("explorer.exe", "\"" + row.Path + "\"")) { } }
-            catch (Exception e) { Say(L.T("Не удалось открыть папку: {0}", e.Message)); }
+            catch (Exception e) { Fail(L.T("Не удалось открыть папку: {0}", e.Message)); }
         }
 
         // ---------- Новая сборка ----------
@@ -230,12 +236,12 @@ namespace OpenLauncher
                 if (shared == null && !q.Clean) CopyScriptSets(source, target);
                 settings.GameFolders[current.Id] = Portable.ToSaved(target, folder);
                 Save();
-                Say(L.T("Сборка «{0}» готова и выбрана.", q.Name) + (source == null ? "" : " " + L.T("Прежняя осталась в списке, к ней можно вернуться в любой момент.")));
+                Note(L.T("Сборка «{0}» готова и выбрана.", q.Name) + (source == null ? "" : " " + L.T("Прежняя осталась в списке, к ней можно вернуться в любой момент.")));
                 KeepBuilds(current, source, target, q.Name);
             }
             catch (Exception e)
             {
-                Say(stopUpdate ? L.T("Создание сборки остановлено, прежняя игра не изменилась.") : L.T("Не удалось создать сборку: {0}. Прежняя игра не изменилась.", Reason(e)));
+                Tell(!stopUpdate, stopUpdate ? L.T("Создание сборки остановлено, прежняя игра не изменилась.") : L.T("Не удалось создать сборку: {0}. Прежняя игра не изменилась.", Reason(e)));
             }
             // Не в finally: компилятор C# 5 не умеет там ждать. Все ошибки уже пойманы выше.
             if (started && !done) await DiscardBuildAsync(unfinished, known);
@@ -371,9 +377,9 @@ namespace OpenLauncher
                     shown = percent;
                     Window.Dispatcher.BeginInvoke(new Action(() => { if (switching && !stopUpdate) Say(L.T("Собираю файл: {0}%", percent)); }));
                 }));
-                Say(L.T("Готово: {0}, {1}. Друг откроет его в своём лаунчере: «Сборки», «Открыть файл друга».", path, Share.SizeText(new FileInfo(path).Length)));
+                Note(L.T("Готово: {0}, {1}. Друг откроет его в своём лаунчере: «Сборки», «Открыть файл друга».", path, Share.SizeText(new FileInfo(path).Length)));
             }
-            catch (Exception e) { Say(stopUpdate ? L.T("Файл не создавался.") : L.T("Не удалось поделиться сборкой: {0}.", Reason(e))); }
+            catch (Exception e) { Tell(!stopUpdate, stopUpdate ? L.T("Файл не создавался.") : L.T("Не удалось поделиться сборкой: {0}.", Reason(e))); }
             finally
             {
                 Get<Button>("StopUpdate").Visibility = Visibility.Collapsed;
@@ -388,7 +394,7 @@ namespace OpenLauncher
             if (path == null) return;
             SharedBuild shared;
             try { shared = await Task.Run(() => Share.Open(path)); }
-            catch (Exception e) { Say(L.T("Не удалось открыть сборку: {0}.", Reason(e))); return; }
+            catch (Exception e) { Fail(L.T("Не удалось открыть сборку: {0}.", Reason(e))); return; }
             var wanted = Project.ById(shared.Info.Project);
             if (wanted != project) { Say(L.T("Это сборка для {0}. Сначала выберите {0} слева вверху.", wanted.Title)); return; }
             await FolderReadyAsync();

@@ -104,11 +104,24 @@ namespace OpenLauncher
         public decimal Experience { get; set; }
 
         // Готовые подписи для списка в окне.
-        public string Star { get { return Favorite ? "★" : "☆"; } }
-        public string OnlineText { get { return Online + " / " + MaxPlayers; } }
         public string QueueText { get { return Queue > 0 ? L.T("очередь ") + Queue : ""; } }
 
         public string BonusText { get { return Experience > 1 ? "x" + Experience.ToString("0.##", CultureInfo.InvariantCulture) + L.T(" опыт") : ""; } }
+
+        /// <summary>Мест почти нет: занято 95% и больше.</summary>
+        public bool Tight { get { return MaxPlayers > 0 && Online >= MaxPlayers * .95; } }
+        /// <summary>Что важно знать до входа: очередь или сколько мест осталось. Пусто, если места есть.</summary>
+        public string MarkText { get { return Queue > 0 ? QueueText : !Tight ? "" : Online >= MaxPlayers ? L.T("мест нет") : L.T("осталось {0}", MaxPlayers - Online); } }
+        public string FreeText { get { return MarkText.Length == 0 ? L.T("Свободно мест: {0}", MaxPlayers - Online) : Queue > 0 ? L.T("Очередь {0}", Queue) : Online >= MaxPlayers ? L.T("Мест нет") : L.T("Осталось мест: {0}", MaxPlayers - Online); } }
+        /// <summary>Короткая метка «x2». Слово «опыт» рядом с ней только там, где хватает места.</summary>
+        public string BonusMark { get { return Experience > 1 ? "x" + Experience.ToString("0.##", CultureInfo.InvariantCulture) : ""; } }
+        public string BonusWord { get { return BonusMark.Length > 0 && MarkText.Length == 0 ? L.T("опыт") : ""; } }
+        public bool Crowded { get { return BonusMark.Length > 0 && MarkText.Length > 0; } }
+        public string NumberText { get { return "№ " + Number; } }
+        public string OnlineHint { get { return L.T("Занято {0} из {1}", Online, MaxPlayers); } }
+        /// <summary>Что прочитает экранный диктор.</summary>
+        public string FullName { get { return string.Join(", ", new[] { Name, NumberText, OnlineHint, MarkText, BonusText, Favorite ? L.T("Избранное") : "" }.Where(x => x.Length > 0)); } }
+        public string StarHint { get { return Favorite ? L.T("Убрать из избранного (F)") : L.T("В избранное (F)"); } }
 
         /// <summary>Кисть полоски онлайна, её выбирает окно.</summary>
         public object BarFill { get; private set; }
@@ -123,6 +136,8 @@ namespace OpenLauncher
         private long? ping;
         private bool pingKnown;
         public string PingText { get { return !pingKnown ? "" : ping == null ? "—" : ping + L.T(" мс"); } }
+        /// <summary>Без «мс»: единица написана в заголовке колонки.</summary>
+        public string PingNumber { get { return !pingKnown ? "" : ping == null ? "—" : ping.ToString(); } }
         public string PingHint { get { return !pingKnown ? L.T("Пинг измеряется") : ping == null ? L.T("Сервер не ответил на ping") : L.T("Пинг до сервера"); } }
 
         public void SetPing(long? ms)
@@ -143,6 +158,7 @@ namespace OpenLauncher
         {
             if (PropertyChanged == null) return;
             PropertyChanged(this, new PropertyChangedEventArgs("PingText"));
+            PropertyChanged(this, new PropertyChangedEventArgs("PingNumber"));
             PropertyChanged(this, new PropertyChangedEventArgs("PingHint"));
         }
     }
@@ -167,7 +183,7 @@ namespace OpenLauncher
             new GameOption("-modern_scale", /*L*/"Современный масштаб", /*L*/"Новый режим масштабирования окна игры", true),
             new GameOption("-x", /*L*/"Автовход", /*L*/"Автоматический вход в аккаунт, если он настроен в игре", false),
             new GameOption("-auth_cef_enable", /*L*/"Новая авторизация", /*L*/"Новое окно входа на сервер", false),
-            new GameOption("-trees_new", /*L*/"Новая графика", /*L*/"Деревья и оружие из Arizona Future. Выключено: старые модели.\nФайлы скачиваются с сервера Arizona один раз, до 54 МБ", false),
+            new GameOption("-trees_new", /*L*/"Новая графика", /*L*/"Деревья и оружие из Arizona Future. Файлы скачиваются один раз, до 54 МБ", false),
             new GameOption("-enable_grass", /*L*/"Трава", /*L*/"Включает траву, нагружает видеокарту", false),
             new GameOption("-allow_hdr", "HDR", /*L*/"Для мониторов с поддержкой HDR", false),
             new GameOption("-ldo", /*L*/"Предзагрузка", /*L*/"Загружает ресурсы заранее, нужно больше памяти", false),
@@ -275,7 +291,12 @@ namespace OpenLauncher
         public string Palette { get; set; }
         public bool LightLook { get; set; }
         public bool Animation { get; set; }
-        /// <summary>Игрок уже видел предложение выбрать оформление.</summary>
+        /// <summary>Небо в шапке: по часам или всегда одно, имена в Palettes.Skies.</summary>
+        public string SkyTime { get; set; }
+        /// <summary>Последнее оформление, о котором игроку рассказали. Сейчас второе, с шапкой во всю ширину.</summary>
+        public int LookSeen { get; set; }
+        public const int LookNow = 2;
+        /// <summary>Игрок сам менял оформление. В версиях до 1.5 так же записывалась и кнопка «Оставить так».</summary>
         public bool LookChosen { get; set; }
         public bool CloseAfterStart { get; set; }
         public Dictionary<string, string> GameFolders { get; set; }
@@ -328,7 +349,10 @@ namespace OpenLauncher
             if (ReserveCdn == null || ReserveCdn.Count != Cdn.Kinds.Length) ReserveCdn = Cdn.Kinds.Select(k => false).ToList();
             if (Array.IndexOf(Launch.MemoryChoices, Memory) < 0) Memory = 2048;
             Nick = Nick ?? "";
+            // До версии 1.5 «Небо» стояло само. Кто на вопрос об оформлении не отвечал, получает нынешнюю палитру по умолчанию, остальным остаётся их выбор.
+            if (LookSeen == 0 && !LookChosen && Palette == Palettes.Sky) Palette = null;
             Palette = Palettes.Known(Palette);
+            SkyTime = Palettes.KnownSky(SkyTime);
             ExtraArguments = ExtraArguments ?? "";
         }
 

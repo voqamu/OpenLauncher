@@ -26,7 +26,7 @@ namespace OpenLauncher
         /// <summary>Включены все скрипты набора, которые есть в папке.</summary>
         public bool On { get { return total > 0 && on == total; } }
         public bool CanSwitch { get { return total > 0; } }
-        public string Details { get { return "  ·  " + (total == 0 ? L.T("этих скриптов сейчас нет в папке") : on > 0 && on < total ? L.T("включено ") + on + L.T(" из ") + total : L.T("скриптов: ") + total); } }
+        public string Details { get { return total == 0 ? L.T("этих скриптов сейчас нет в папке") : on > 0 && on < total ? L.T("включено ") + on + L.T(" из ") + total : L.T("скриптов: ") + total; } }
         public string Hint { get { return string.Join("\n", Set.Files.Take(15)) + (Set.Files.Count > 15 ? L.T("\nи ещё {0}", Set.Files.Count - 15) : ""); } }
         public string SwitchName { get { return L.T("Включить набор ") + Name; } }
         public string EditName { get { return L.T("Изменить набор ") + Name; } }
@@ -52,6 +52,12 @@ namespace OpenLauncher
 
         private readonly Project project;
         public string Game { get { return game; } }
+        /// <summary>Сколько включённых скриптов не запустится. Это же число стоит на вкладке.</summary>
+        public int Broken { get { return mods.Count(m => m.Enabled && m.HasProblem); } }
+        public event Action<int> Counted;
+        private string build = "";
+        /// <summary>Название сборки, скрипты которой показаны. Пусто, если сборка одна.</summary>
+        public string Build { set { if (build == value) return; build = value; ShowCount(); } }
         private readonly string game, folder, store, launcher;
         private readonly ItemsControl items;
         private readonly TextBlock status;
@@ -139,6 +145,7 @@ namespace OpenLauncher
             var exists = Directory.Exists(folder);
             try { mods = Mods.Find(folder); }
             catch (Exception e) { mods = new List<ModFile>(); Say(L.T("Не удалось прочитать папку ") + Mods.FolderName + ": " + e.Message); }
+            mods = mods.OrderByDescending(m => m.Enabled && m.HasProblem).ToList(); // то, что нужно исправить, сверху
             items.ItemsSource = mods;
             LoadSets();
 
@@ -151,8 +158,9 @@ namespace OpenLauncher
 
         private void ShowCount()
         {
-            var broken = mods.Count(m => m.Enabled && m.HasProblem);
-            Get<TextBlock>("Count").Text = L.T("Включено ") + mods.Count(m => m.Enabled) + L.T(" из ") + mods.Count + (broken > 0 ? L.T(", чего-то не хватает: ") + broken : "") + (MoonLoader.IsInstalled(game) ? L.T(". MoonLoader установлен") : "");
+            if (Counted != null) Counted(Broken);
+            Get<TextBlock>("Count").Text = L.T("включено ") + mods.Count(m => m.Enabled) + L.T(" из ") + mods.Count + (build.Length > 0 ? L.T(", сборка «{0}»", build) : "");
+            Get<TextBlock>("Ready").Visibility = MoonLoader.IsInstalled(game) ? Visibility.Visible : Visibility.Collapsed;
             Get<Button>("EnableAll").IsEnabled = mods.Any(m => !m.Enabled);
             Get<Button>("DisableAll").IsEnabled = mods.Any(m => m.Enabled);
             foreach (var row in sets) row.Count(mods);
@@ -215,7 +223,7 @@ namespace OpenLauncher
             catch (Exception e) { known = null; Say(L.T("Не удалось прочитать наборы скриптов: ") + e.Message); }
             sets = known == null ? new List<SetRow>() : known.Sets.Select(s => new SetRow { Set = s }).ToList();
             Get<ItemsControl>("Sets").ItemsSource = sets;
-            Get<ScrollViewer>("SetsList").Visibility = sets.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            Get<Border>("SetsList").Visibility = sets.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             Get<TextBlock>("SetsHint").Visibility = sets.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
             Get<Button>("NewSet").IsEnabled = known != null && mods.Count > 0;
             Get<Border>("SetsBar").Visibility = mods.Count > 0 || sets.Count > 0 ? Visibility.Visible : Visibility.Collapsed;

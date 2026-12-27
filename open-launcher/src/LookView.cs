@@ -1,17 +1,14 @@
-// Показывает цвета из Palette.cs: красит общие стили, рисует картинку на панели запуска и двигает её.
+// Показывает цвета из Palette.cs: красит общие стили, рисует шапку и двигает в ней облака, волны и пятна света.
 //
 // Движение дешёвое намеренно: кадров не больше 20 в секунду, а когда идёт игра, окно свёрнуто или анимация выключена
 // в Windows либо в настройках лаунчера, картинка стоит на месте.
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
-using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
@@ -20,41 +17,41 @@ namespace OpenLauncher
 {
     public sealed class LookView
     {
-        private const double Width = 280, Height = 688;  // размер, в котором нарисован пейзаж
         private const int Frames = 20;
+        /// <summary>Окно уже этого считается узким: в шапке меньше места для текста.</summary>
+        public const double Narrow = 1040;
 
         private readonly ResourceDictionary theme;
-        private readonly Border side;
+        private readonly Border band;
         private readonly Canvas art = new Canvas { ClipToBounds = true, IsHitTestVisible = false };
-        private readonly GradientStop[] sky = { new GradientStop(), new GradientStop(), new GradientStop() };
+        private readonly GradientStop[] sky = { new GradientStop(Colors.Black, 0), new GradientStop(Colors.Black, .4), new GradientStop(Colors.Black, .61), new GradientStop(Colors.Black, .74) };
         private readonly Dictionary<string, SolidColorBrush> paint = new Dictionary<string, SolidColorBrush>();
         private readonly List<GradientStop> glow = new List<GradientStop>();
         private readonly List<AnimationClock> clocks = new List<AnimationClock>();
         private string drawn = "";
-        private bool moving;
+        private bool moving, small, rodina;
         private Look look;
         private double hour, load;
 
-        private Canvas scene;                            // пейзаж прижат к низу панели
+        private Canvas scene;                       // начало координат рисунка стоит в середине окна
         private Ellipse sun, halo;
-        private UIElement stars, clouds;
+        private UIElement stars, cloudLeft, cloudRight;
         private TranslateTransform level;
 
-        /// <param name="panel">Панель запуска, фон которой рисуется здесь.</param>
+        /// <param name="panel">Шапка, фон которой рисуется здесь.</param>
         public LookView(ResourceDictionary resources, Border panel, Panel place)
         {
             theme = resources;
-            side = panel;
-            side.Background = new LinearGradientBrush(new GradientStopCollection(sky), new Point(0, 0), new Point(0, 1));
+            band = panel;
+            band.Background = new LinearGradientBrush(new GradientStopCollection(sky), new Point(0, 0), new Point(0, 1));
             place.Children.Insert(0, art);
-            side.SizeChanged += (s, e) => { if (look != null) Arrange(false); };
+            band.SizeChanged += (s, e) => { if (look != null) Arrange(false); };
         }
 
         /// <summary>Общие стили с начальными цветами. Окно, у которого есть хозяин, берёт словарь хозяина.</summary>
         public static ResourceDictionary LoadTheme(Look colors)
         {
-            ResourceDictionary d;
-            d = (ResourceDictionary)XamlFile.Load("Theme.xaml");
+            var d = (ResourceDictionary)XamlFile.Load("Theme.xaml");
             Fill(d, colors, false);
             return d;
         }
@@ -70,16 +67,21 @@ namespace OpenLauncher
         /// <summary>Цвета, которые сейчас на экране. По ним красятся заголовки всех окон.</summary>
         private static Look Current;
 
+        private static Dictionary<string, Rgb> Brushes(Look c)
+        {
+            return new Dictionary<string, Rgb>
+            {
+                { "Bg", c.Bg }, { "Raised", c.Raised }, { "Control", c.Control }, { "ControlHover", c.ControlHover }, { "Field", c.Field }, { "Edge", c.Edge }, { "Popup", c.Popup },
+                { "Selected", c.Selected }, { "Line", c.Line }, { "Track", c.Track }, { "Ink", c.Ink }, { "Muted", c.Muted }, { "Gauge", c.Gauge }, { "SwitchOff", c.SwitchOff },
+                { "Accent", c.Accent }, { "AccentHover", c.AccentHover }, { "OnAccent", c.OnAccent }, { "Warn", c.Warn }, { "WarnLine", c.WarnLine }, { "WarnSoft", c.WarnSoft },
+                { "Danger", c.Danger }, { "DangerSoft", c.DangerSoft }, { "Play", c.Play }, { "PlayHover", c.PlayHover }, { "OnPlay", c.OnPlay }
+            };
+        }
+
         private static void Fill(ResourceDictionary d, Look look, bool smooth)
         {
             Current = look;
-            var colors = new Dictionary<string, Rgb>
-            {
-                { "Accent", look.Accent }, { "OnAccent", look.OnAccent }, { "Bg", look.Bg }, { "Rail", look.Rail }, { "Panel", look.Panel }, { "Field", look.Field },
-                { "FieldHover", look.FieldHover }, { "Line", look.Line }, { "Off", look.Off }, { "Ink", look.Ink }, { "Muted", look.Muted }, { "Warn", look.Warn },
-                { "Selected", look.Selected }, { "RailSelected", look.RailSelected }
-            };
-            foreach (var c in colors)
+            foreach (var c in Brushes(look))
             {
                 var brush = d.Contains(c.Key) ? d[c.Key] as SolidColorBrush : null;
                 if (brush == null || brush.IsFrozen) d[c.Key] = new SolidColorBrush(ToColor(c.Value));
@@ -101,16 +103,27 @@ namespace OpenLauncher
         }
 
         /// <param name="fullness">Сколько занято на выбранном сервере, от 0 до 1.</param>
-        /// <param name="scenery">Чей пейзаж рисовать: пустыню Arizona или лес Rodina.</param>
-        public void Show(Look colors, double hourNow, double fullness, bool scenery, bool smooth)
+        /// <param name="forest">Чей пейзаж рисовать: скалы Arizona или лес Rodina.</param>
+        public void Show(Look colors, double hourNow, double fullness, bool forest, bool smooth)
         {
             var first = look == null;
-            look = colors; hour = hourNow; load = fullness;
+            look = colors; hour = hourNow; load = fullness; rodina = forest;
             Fill(theme, look, smooth);
-            Draw(look.Palette == Palettes.Own ? Palettes.Server : look.Palette, scenery);
-            var stops = new[] { look.Top, look.Middle, look.Bottom };
-            for (var i = 0; i < 3; i++) Turn(sky[i], GradientStop.ColorProperty, sky[i].Color, ToColor(stops[i]), smooth && !first);
+            Draw();
             Arrange(smooth && !first);
+        }
+
+        /// <summary>С прошлого раза прошло столько, что небо пора перерисовать.</summary>
+        public bool Drifted(double now) { return look != null && look.HasSky && Math.Abs(now - hour) > .05; }
+
+        /// <summary>Сложенная шапка: полоска с вкладками и маленьким пейзажем.</summary>
+        public void Fold(bool on)
+        {
+            if (small == on) return;
+            small = on;
+            if (look == null) return;
+            Draw();
+            Arrange(false);
         }
 
         /// <summary>Двигать картинку или остановить её на месте.</summary>
@@ -122,48 +135,51 @@ namespace OpenLauncher
 
         // ---------- Рисунок ----------
 
-        private void Draw(string kind, bool rodina)
+        private void Draw()
         {
-            var key = kind + rodina;
+            var kind = look.HasSky ? "sky" : look.Palette == Palettes.Load ? "tank" : "glow";
+            var key = kind + (kind == "sky" ? "" + rodina + small : "");
             if (key == drawn) return;
             drawn = key;
             foreach (var c in clocks) c.Controller.Remove();
             clocks.Clear(); paint.Clear(); glow.Clear(); art.Children.Clear();
-            scene = null; level = null;
-            if (kind == Palettes.Sky) DrawSky(rodina);
-            else if (kind == Palettes.Load) DrawTank();
+            scene = null; level = null; cloudLeft = cloudRight = null;
+            if (kind == "sky") DrawSky();
+            else if (kind == "tank") DrawTank();
             else DrawGlow();
             Move(moving);
         }
 
-        private void DrawSky(bool rodina)
+        private void DrawSky()
         {
-            scene = new Canvas { Width = Width, Height = Height };
-            var dots = new GeometryGroup();
-            for (var i = 0; i < 34; i++) { var r = .6 + i % 3 * .35; dots.Children.Add(new EllipseGeometry(new Point((i * i * 37 + i * 71) % 279, 248 + (i * i * 23 + i * 47) % 150), r, r)); }
-            dots.Freeze();
-            stars = Add(scene, new Path { Data = dots, Fill = Brushes.White });
-            var light = new RadialGradientBrush(Color.FromArgb(115, 255, 255, 255), Color.FromArgb(0, 255, 255, 255));
-            light.Freeze();
-            halo = Add(scene, new Ellipse { Width = 132, Height = 132, Fill = light });
-            sun = Add(scene, new Ellipse { Fill = Paint("sun") });
-            clouds = Add(scene, new Path { Fill = Brushes.White, Data = Shape("M-30 322q30 -16 62 -6 26 -14 50 6 24 2 28 8H-40q2 -6 10 -8Z M150 288q18 -10 38 -3 18 -6 32 4 14 1 18 6h-98q2 -6 10 -7Z") });
-            Drift(clouds, 70, 0, 40);
-            var hills = rodina ? new[] { "M0 430q50 -46 110 -26t90 -10 80 20V700H0Z", Wood(410, .9, 19, 4), Wood(462, 1.35, 33, 5) }
-                : new[] { "M0 412V392L22 388 28 358H76L84 386 124 394 158 391 167 345H229L236 389 280 396V480H0Z", "M0 470V436L40 430 47 386H67L72 426 146 436 198 430 208 406H246L254 428 280 432V520H0Z", "M0 700V486q60 -24 130 -8t150 -10V700Z" };
-            for (var i = 0; i < 3; i++) Add(scene, new Path { Data = Shape(hills[i]), Fill = Paint("hill" + i) });
+            scene = new Canvas();
+            stars = Add(scene, new Path { Data = small ? Scenery.StarsAbove : Scenery.Stars, Fill = Paint("Sun") });
+            halo = Add(scene, new Ellipse());
+            sun = Add(scene, new Ellipse { Fill = Paint("Sun") });
+            if (!small)
+            {
+                cloudLeft = Add(scene, new Path { Data = Scenery.CloudLeft, Fill = Paint("Sun") });
+                cloudRight = Add(scene, new Path { Data = Scenery.CloudRight, Fill = Paint("Sun") });
+                Drift(cloudLeft, 14, 0, 40);
+                Drift(cloudRight, -12, 0, 55);
+            }
+            foreach (var s in Scenery.Of(rodina, small))
+            {
+                var p = new Path { Data = s.Form, Opacity = s.Opacity };
+                if (s.Line == 0) p.Fill = Paint(s.Paint);
+                else { p.Stroke = Paint(s.Paint); p.StrokeThickness = s.Line; p.StrokeStartLineCap = p.StrokeEndLineCap = PenLineCap.Round; p.StrokeLineJoin = PenLineJoin.Round; }
+                Add(scene, p);
+            }
             Add(art, scene);
         }
 
         private void DrawTank()
         {
-            level = new TranslateTransform(0, Height);
+            level = new TranslateTransform(0, Scenery.Full);
             var tank = new Canvas { RenderTransform = level };
-            const string wave = "M-280 8q35 -14 70 0t70 0 70 0 70 0 70 0 70 0 70 0 70 0 70 0 70 0 70 0 70 0V2600H-280Z";
-            Drift(Add(tank, new Path { Data = Shape(wave), Fill = Paint("back"), Opacity = .5 }), 280, 0, 14, false);
-            var liquid = new LinearGradientBrush { MappingMode = BrushMappingMode.Absolute, StartPoint = new Point(0, 0), EndPoint = new Point(0, Height) };
-            for (var i = 0; i < 2; i++) { glow.Add(new GradientStop(Colors.Black, i)); liquid.GradientStops.Add(glow[i]); }
-            Drift(Add(tank, new Path { Data = Shape("M0 8q70 -18 140 0t140 0 140 0 140 0V2600H0Z"), Fill = liquid }), -280, 0, 9, false);
+            var wave = "M-560 8q70 -14 140 0t140 0" + string.Concat(Enumerable.Repeat(" 140 0", 28)) + "V2600H-560Z";
+            Drift(Add(tank, new Path { Data = Geometry.Parse(wave), Fill = Paint("Liquid"), Opacity = .45 }), 280, 0, 16, false);
+            Drift(Add(tank, new Path { Data = Geometry.Parse(wave.Replace("-14", "-9")), Fill = Paint("Liquid") }), -280, 0, 11, false);
             Add(art, tank);
         }
 
@@ -173,10 +189,8 @@ namespace OpenLauncher
             {
                 var brush = new RadialGradientBrush();
                 for (var k = 0; k < 2; k++) { var stop = new GradientStop(Colors.Transparent, k); glow.Add(stop); brush.GradientStops.Add(stop); }
-                var e = Add(art, new Ellipse { Width = 400, Height = 400, Fill = brush });
-                Canvas.SetLeft(e, i == 0 ? 40 : -200);
-                Canvas.SetTop(e, i == 0 ? -120 : 260);
-                Drift(e, i == 0 ? -90 : 110, i == 0 ? 70 : -80, i == 0 ? 14 : 18);
+                var e = Add(art, new Ellipse { Width = 760, Height = 420, Fill = brush });
+                Drift(e, i == 0 ? 90 : -110, i == 0 ? 30 : -30, i == 0 ? 14 : 18);
             }
         }
 
@@ -186,17 +200,11 @@ namespace OpenLauncher
             return what;
         }
 
-        /// <summary>F1 закрашивает и то, что перекрылось: иначе в лесу были бы дыры.</summary>
-        private static Geometry Shape(string data)
-        {
-            var g = Geometry.Parse("F1 " + data);
-            if (g.CanFreeze) g.Freeze();
-            return g;
-        }
-
         private SolidColorBrush Paint(string name)
         {
-            return paint[name] = new SolidColorBrush();
+            SolidColorBrush brush;
+            if (!paint.TryGetValue(name, out brush)) paint[name] = brush = new SolidColorBrush();
+            return brush;
         }
 
         /// <summary>Медленное движение туда и обратно или по кругу.</summary>
@@ -216,104 +224,93 @@ namespace OpenLauncher
             }
         }
 
-        private static string Wood(double y, double k, double step, double jump)
+        private static Rgb ColorOf(Look c, string name)
         {
-            var s = new StringBuilder();
-            Func<double, string> n = v => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " ";
-            var foot = n(y + 40 * k);
-            s.Append("M0 " + foot + "V700H280V" + foot + "Z");
-            var i = 0;
-            for (double x = -4; x < 290; x += step, i++)
+            switch (name)
             {
-                var z = k * (.8 + i * 13 % 5 * .1);
-                s.Append("M" + n(x) + n(y + i * 37 % 5 * jump));
-                foreach (var p in new[] { -9, 17, 5, 0, -9, 17, 6, 0, -10, 20, 34, 0, -10, -20, 6, 0, -9, -17, 5, 0 }.Select((v, j) => new { v, j }).GroupBy(p => p.j / 2))
-                    s.Append("l" + n(p.First().v * z) + n(p.Last().v * z));
-                s.Append("Z");
+                case "Far": return c.Far; case "Mid": return c.Mid; case "Near": return c.Near; case "Sun": return c.Sun;
+                case "Sky2": return c.Sky2; case "Sky3": return c.Sky3; case "Liquid": return c.Liquid; default: return c.Bg;
             }
-            return s.ToString();
         }
 
-        /// <summary>Расставляет и красит то, что зависит от времени, загрузки и высоты панели.</summary>
+        private static RadialGradientBrush Halo(Rgb c)
+        {
+            var color = ToColor(c);
+            var b = new RadialGradientBrush(Color.FromArgb(140, color.R, color.G, color.B), Color.FromArgb(0, color.R, color.G, color.B));
+            b.Freeze();
+            return b;
+        }
+
+        /// <summary>Расставляет и красит то, что зависит от времени, загрузки и ширины окна.</summary>
         private void Arrange(bool smooth)
         {
-            double h = Math.Max(1, side.ActualHeight), w = side.ActualWidth;
+            double w = Math.Max(1, band.ActualWidth), h = Math.Max(1, band.ActualHeight);
             art.Width = w; art.Height = h;
-            // Небо светлеет к горизонту. Верх панели с текстом остаётся тёмным при любой высоте.
-            sky[1].Offset = look.Palette == Palettes.Sky ? Math.Max(.2, 1 - 385 / h) : .46;
-            sky[2].Offset = look.Palette == Palettes.Sky ? Math.Max(.5, 1 - 234 / h) : .72;
+            // У сложенной шапки видна только верхняя, тёмная часть неба.
+            var stops = small && look.HasSky ? new[] { look.Sky0, look.Sky1, look.Sky1, look.Sky1 } : new[] { look.Sky0, look.Sky1, look.Sky2, look.Sky3 };
+            for (var i = 0; i < stops.Length; i++) Turn(sky[i], GradientStop.ColorProperty, sky[i].Color, ToColor(stops[i]), smooth);
+            sky[1].Offset = small && look.HasSky ? 1 : .4;
+            foreach (var p in paint) Turn(p.Value, SolidColorBrush.ColorProperty, p.Value.Color, ToColor(ColorOf(look, p.Key)), smooth);
 
             if (scene != null)
             {
-                Canvas.SetTop(scene, h - Height);
-                var part = (hour - 5.5) / 14.5;
-                var isDay = part > 0 && part < 1;
-                if (!isDay) part = (hour + 4) % 24 / 9.5;
-                // В низком окне солнце не поднимается к полям и подписям.
-                var top = Math.Max(310, Height - h + 290);
-                double x = 30 + 220 * part, y = 418 - Math.Max(0, 418 - top) * Math.Sin(Math.PI * part), r = isDay ? 25 : 17;
-                sun.Width = sun.Height = r * 2;
-                Canvas.SetLeft(sun, x - r); Canvas.SetTop(sun, y - r);
-                Canvas.SetLeft(halo, x - 66); Canvas.SetTop(halo, y - 66);
-                var shine = isDay ? Math.Min(1, Math.Sin(Math.PI * part) * 1.4) : 0;
-                var night = Math.Min(1, Math.Max(0, Math.Max(5.8 - hour, hour - 20) / 1.5));
-                stars.Opacity = night * .9;
-                clouds.Opacity = .22 - .14 * night;
-                Dye("sun", isDay ? Rgb.Parse("#FFF3CF").Mix(look.Bottom, .15) : Rgb.Parse("#E8EAF6"), smooth);
-                var rodina = drawn.EndsWith("True");
-                var ground = look.Bottom.Mix(look.Middle, .5).Mix(Rgb.Parse(rodina ? "#3F7F68" : "#D0744A"), .8 * shine);
-                var shade = new[] { .35, .62, .84 };
-                for (var i = 0; i < 3; i++)
-                    Dye("hill" + i, rodina && i == 0 ? look.Bottom.Mix(Rgb.Parse("#E4ECF4"), .35 - .25 * night) : ground.Mix(Rgb.Parse(rodina ? "#0B1A22" : "#1E0F1C"), shade[i] - .12 * shine), smooth);
+                var narrow = w < Narrow;
+                Canvas.SetLeft(scene, Math.Round(w / 2) + (narrow ? 35 : 0)); // на узком окне текст подходит ближе к середине
+                var at = Scenery.Sun(hour, small);
+                sun.Width = sun.Height = at[2] * 2;
+                Canvas.SetLeft(sun, at[0] - at[2]); Canvas.SetTop(sun, at[1] - at[2]);
+                var wide = small ? 34 : 66;
+                halo.Width = halo.Height = wide * 2;
+                Canvas.SetLeft(halo, at[0] - wide); Canvas.SetTop(halo, at[1] - wide);
+                halo.Fill = Halo(look.Sun);
+                sun.Visibility = halo.Visibility = small && narrow ? Visibility.Collapsed : Visibility.Visible;
+                var dark = Scenery.Dark(hour);
+                stars.Opacity = dark * .9;
+                if (cloudLeft == null) return;
+                cloudLeft.Opacity = cloudRight.Opacity = .6 - .48 * dark;
+                cloudRight.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
             }
             else if (level != null)
             {
                 var y = h * (1 - load);
                 if (smooth) level.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(y, TimeSpan.FromMilliseconds(900)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
                 else { level.BeginAnimation(TranslateTransform.YProperty, null); level.Y = y; }
-                Dye("back", look.Bottom, smooth);
-                Turn(glow[0], GradientStop.ColorProperty, glow[0].Color, ToColor(look.Bottom), smooth);
-                Turn(glow[1], GradientStop.ColorProperty, glow[1].Color, ToColor(look.Bottom.Mix(Palettes.HeatDark(0), .75)), smooth);
             }
             else
             {
-                var lights = Glow(look.Hue);
+                Canvas.SetLeft(art.Children[0], w * .55); Canvas.SetTop(art.Children[0], -230);
+                Canvas.SetLeft(art.Children[1], -180); Canvas.SetTop(art.Children[1], 20);
                 for (var i = 0; i < 4; i++)
                 {
-                    var c = ToColor(lights[i / 2]);
+                    var c = ToColor(i < 2 ? look.Glow1 : look.Glow2);
                     if (i % 2 == 1) c.A = 0;
                     Turn(glow[i], GradientStop.ColorProperty, glow[i].Color, c, smooth);
                 }
             }
         }
 
-        /// <summary>Два пятна света на палитрах «Сервер» и «Свой цвет».</summary>
-        private static Rgb[] Glow(double hue)
-        {
-            return new[] { Rgb.Oklch(.5, .15, hue + 12 * Palettes.Side(hue)), Rgb.Oklch(.46, .14, hue + 50 * Palettes.Side(hue)) };
-        }
-
-        private void Dye(string name, Rgb c, bool smooth)
-        {
-            Turn(paint[name], SolidColorBrush.ColorProperty, paint[name].Color, ToColor(c), smooth);
-        }
-
         // ---------- Кисти для списка и выбора палитры ----------
 
         /// <summary>Полоска онлайна в списке серверов.</summary>
-        public Brush BarFor(Server s)
+        public Brush BarFor(Server s, bool chosen)
         {
-            if (look.Palette == Palettes.Server) return Solid(look.Light ? Rgb.Oklch(.5, .12, Palettes.ServerHue(s)) : Rgb.Oklch(.75, .12, Palettes.ServerHue(s)));
-            if (look.Palette != Palettes.Load) return (Brush)theme["Accent"];
-            // Градиент рассчитан на полную полоску, а закрашенная часть показывает только своё начало.
-            var b = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1 / Math.Max(.01, Palettes.Fullness(s)), 0) };
-            foreach (var at in new[] { 0, .35, .7, 1 }) b.GradientStops.Add(new GradientStop(ToColor(Palettes.HeatBright(at, look.Light)), at));
-            b.Freeze();
-            return b;
+            if (look.Palette == Palettes.Load)
+            {
+                // Градиент рассчитан на полную полоску, а закрашенная часть показывает только своё начало.
+                var b = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1 / Math.Max(.01, Palettes.Fullness(s)), 0) };
+                foreach (var at in new[] { 0, .35, .7, 1 }) b.GradientStops.Add(new GradientStop(ToColor(Palettes.HeatBright(at, look.Light)), at));
+                b.Freeze();
+                return b;
+            }
+            if (s.Tight) return (Brush)theme["WarnLine"];
+            if (look.Palette == Palettes.Server) return Solid(Rgb.Oklch(look.Light ? .5 : .75, .12, Palettes.ServerHue(s)));
+            return (Brush)theme[chosen ? "Accent" : "Gauge"];
         }
 
-        public static Brush Preview(string palette, string accent)
+        /// <summary>Картинка для выбора палитры. У «Горизонта» это кусочек настоящей шапки, у остальных их цвета.</summary>
+        public static Brush Preview(string palette, string accent, double hour, bool forest)
         {
+            if (palette == Palettes.Horizon) return Picture(Palettes.Compute(palette, false, hour, accent, null, forest), hour, forest);
             Rgb own;
             if (!Rgb.TryParse(accent, out own)) own = Rgb.Parse(Palettes.Accents[0]);
             var c = palette == Palettes.Sky ? new[] { "#2E3A78", "#2472A9", "#9A3F63", "#1B1F4B" }.Select(Rgb.Parse).ToArray()
@@ -326,6 +323,49 @@ namespace OpenLauncher
             return b;
         }
 
+        /// <summary>Картинка для выбора неба. «По часам» показывает день и ночь пополам.</summary>
+        public static Brush SkyPreview(string palette, string sky, string accent, bool forest)
+        {
+            Func<string, Brush> one = name => { var at = Palettes.SkyHour(name, 13); return Picture(Palettes.Compute(palette, false, at, accent, null, forest), at, forest); };
+            if (sky != Palettes.Clock) return one(sky);
+            var both = new DrawingGroup();
+            both.Children.Add(new GeometryDrawing(one("day"), null, new RectangleGeometry(new Rect(-.45, 0, 2, 1))));
+            var night = new DrawingGroup { ClipGeometry = new RectangleGeometry(new Rect(1, 0, 1, 1)) };
+            night.Children.Add(new GeometryDrawing(one("night"), null, new RectangleGeometry(new Rect(.45, 0, 2, 1))));
+            both.Children.Add(night);
+            return Whole(both, new Rect(0, 0, 2, 1));
+        }
+
+        private static Brush Whole(Drawing d, Rect part)
+        {
+            var b = new DrawingBrush(d) { Viewbox = part, ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.UniformToFill };
+            b.Freeze();
+            return b;
+        }
+
+        private static Brush Picture(Look c, double hour, bool forest)
+        {
+            var part = new Rect(-170, 72, 252, 126);
+            var all = new DrawingGroup();
+            var back = new LinearGradientBrush(new GradientStopCollection(new[] { new GradientStop(ToColor(c.Sky1), 0), new GradientStop(ToColor(c.Sky2), .45), new GradientStop(ToColor(c.Sky3), .66) }), new Point(0, 0), new Point(0, 1));
+            all.Children.Add(new GeometryDrawing(back, null, new RectangleGeometry(part)));
+            var stars = new DrawingGroup { Opacity = Scenery.Dark(hour) * .9 };
+            stars.Children.Add(new GeometryDrawing(Solid(c.Sun), null, Scenery.Stars));
+            all.Children.Add(stars);
+            var at = Scenery.Sun(hour, false);
+            all.Children.Add(new GeometryDrawing(Halo(c.Sun), null, new EllipseGeometry(new Point(at[0], at[1]), 60, 60)));
+            all.Children.Add(new GeometryDrawing(Solid(c.Sun), null, new EllipseGeometry(new Point(at[0], at[1]), at[2], at[2])));
+            foreach (var s in Scenery.Of(forest, false).Where(s => s.Paint != "Bg"))
+            {
+                var g = new DrawingGroup { Opacity = s.Opacity };
+                var brush = Solid(ColorOf(c, s.Paint));
+                g.Children.Add(s.Line == 0 ? new GeometryDrawing(brush, null, s.Form) : new GeometryDrawing(null, new Pen(brush, s.Line) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }, s.Form));
+                all.Children.Add(g);
+            }
+            all.ClipGeometry = new RectangleGeometry(part);
+            return Whole(all, part);
+        }
+
         private static Brush Solid(Rgb c)
         {
             var b = new SolidColorBrush(ToColor(c));
@@ -336,12 +376,13 @@ namespace OpenLauncher
         // ---------- Заголовок окна ----------
 
         /// <summary>Красит заголовок под цвета окна. На Windows 10 он просто тёмный или светлый.</summary>
-        public static void TitleBar(Window window)
+        /// <param name="overBand">Главное окно: заголовок продолжает шапку, поэтому он всегда тёмный.</param>
+        public static void TitleBar(Window window, bool overBand = false)
         {
             if (Current == null) return;
-            Color a = ToColor(Current.Rail), b = ToColor(Current.Ink);
+            Color a = ToColor(overBand ? Current.Sky0 : Current.Bg), b = overBand ? Colors.White : ToColor(Current.Ink);
             var handle = new WindowInteropHelper(window).Handle;
-            Set(handle, 20, Current.Light ? 0 : 1);
+            Set(handle, 20, Current.Light && !overBand ? 0 : 1);
             Set(handle, 35, a.R | a.G << 8 | a.B << 16); // цвет заголовка и текста на нём, Windows 11
             Set(handle, 36, b.R | b.G << 8 | b.B << 16);
         }

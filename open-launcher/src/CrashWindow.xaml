@@ -1,35 +1,33 @@
-<!-- Стили и цвета берутся из Theme.xaml, поэтому здесь DynamicResource -->
+<!-- Стили и цвета берутся из Theme.xaml, поэтому здесь DynamicResource. Логика в CrashView.cs -->
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Почему вылетела игра" Width="680" SizeToContent="Height" MinWidth="560" MaxHeight="760"
+        Title="Почему вылетела игра" Width="680" SizeToContent="Height" MinWidth="600" MaxHeight="760"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{DynamicResource Bg}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True">
-  <DockPanel Margin="16">
-    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-      <TextBlock x:Name="Heading" Foreground="{DynamicResource Muted}" FontSize="13" TextWrapping="Wrap"/>
-      <TextBlock x:Name="Verdict" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,0" TextWrapping="Wrap"/>
+  <DockPanel Margin="24,20,24,22">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+      <TextBlock x:Name="Heading" Style="{DynamicResource Note}"/>
+      <TextBlock x:Name="Verdict" Style="{DynamicResource Heading}" Margin="0,4,0,0"/>
     </StackPanel>
 
     <StackPanel DockPanel.Dock="Bottom">
-      <TextBlock x:Name="Copied" Text="Разбор сделан на этом компьютере, лаунчер ничего не отправляет." Foreground="{DynamicResource Muted}" FontSize="13" Margin="0,12,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-      <DockPanel Margin="0,12,0,0">
+      <TextBlock x:Name="Copied" Text="Разбор сделан на этом компьютере, лаунчер ничего не отправляет." Style="{DynamicResource Note}" Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite"/>
+      <DockPanel Margin="0,14,0,0" LastChildFill="False">
         <Button x:Name="Copy" Content="Скопировать отчёт" DockPanel.Dock="Left"/>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-          <Button x:Name="Mods" Content="Открыть «Моды»" Margin="8,0,0,0"/>
-          <Button x:Name="NoScripts" Content="Запустить без скриптов" Margin="8,0,0,0" Style="{DynamicResource Main}" ToolTip="Один запуск без MoonLoader. Потом он вернётся сам"/>
-          <Button x:Name="Close" Content="Закрыть" IsCancel="True" Margin="8,0,0,0"/>
-        </StackPanel>
+        <Button x:Name="NoScripts" Content="Запустить без скриптов" DockPanel.Dock="Right" Margin="8,0,0,0" Style="{DynamicResource Main}" ToolTip="Один запуск без MoonLoader. Потом он вернётся сам"/>
+        <Button x:Name="Mods" Content="Открыть «Моды»" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+        <Button x:Name="Close" Content="Закрыть" DockPanel.Dock="Right" IsCancel="True"/>
       </DockPanel>
     </StackPanel>
 
-    <Border Background="{DynamicResource Panel}" CornerRadius="10" Padding="14,10">
-      <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel>
-          <TextBlock Text="Что известно" FontWeight="SemiBold" Margin="0,0,0,6"/>
+    <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1">
+      <ScrollViewer Style="{DynamicResource Page}">
+        <StackPanel Margin="0,14,20,8">
+          <TextBlock Text="Что известно" Style="{DynamicResource Strong}" Margin="0,0,0,6"/>
           <ItemsControl x:Name="Facts" Focusable="False">
             <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Margin="0,0,0,6" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
           </ItemsControl>
-          <TextBlock Text="Что попробовать" FontWeight="SemiBold" Margin="0,8,0,6"/>
+          <TextBlock Text="Что попробовать" Style="{DynamicResource Strong}" Margin="0,10,0,6"/>
           <ItemsControl x:Name="Advice" Focusable="False">
             <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Margin="0,0,0,6" TextWrapping="Wrap"/></DataTemplate></ItemsControl.ItemTemplate>
           </ItemsControl>

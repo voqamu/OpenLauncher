@@ -3,25 +3,27 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Сборка" Width="500" SizeToContent="Height" MaxHeight="700" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        Background="{DynamicResource Panel}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True">
-  <DockPanel Margin="22,18,22,20">
-    <TextBlock x:Name="Heading" DockPanel.Dock="Top" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,12"/>
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True">
+  <DockPanel Margin="24,20,24,22">
+    <TextBlock x:Name="Heading" DockPanel.Dock="Top" Style="{DynamicResource Heading}" Margin="0,0,0,14"/>
     <StackPanel DockPanel.Dock="Bottom">
-      <TextBlock x:Name="Problem" Foreground="{DynamicResource Warn}" FontSize="13" Margin="0,8,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
-      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
-        <Button x:Name="Cancel" Content="Отмена" IsCancel="True" MinWidth="90"/>
-        <Button x:Name="Ok" Style="{DynamicResource Main}" Margin="8,0,0,0" MinWidth="90" IsDefault="True"/>
+      <TextBlock x:Name="Problem" Foreground="{DynamicResource Danger}" FontSize="13" Margin="0,8,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+        <Button x:Name="Cancel" Content="Отмена" IsCancel="True" MinWidth="96"/>
+        <Button x:Name="Ok" Style="{DynamicResource Main}" Margin="8,0,0,0" MinWidth="96" IsDefault="True"/>
       </StackPanel>
     </StackPanel>
     <StackPanel>
-      <TextBlock Text="Название" FontWeight="SemiBold" Margin="0,0,0,6"/>
+      <TextBlock Text="Название" Style="{DynamicResource Strong}" Margin="0,0,0,6"/>
       <TextBox x:Name="BuildName" AutomationProperties.Name="Название сборки"/>
-      <StackPanel x:Name="Options" Margin="0,16,0,0">
-        <TextBlock Text="Что внутри" FontWeight="SemiBold" Margin="0,0,0,6"/>
-        <WrapPanel>
-          <RadioButton x:Name="Full" GroupName="kind" Content="Копия с модами" IsChecked="True" Margin="0,0,6,6"/>
-          <RadioButton x:Name="Clean" GroupName="kind" Content="Чистая игра" Margin="0,0,0,6"/>
-        </WrapPanel>
+      <StackPanel x:Name="Options" Margin="0,18,0,0">
+        <TextBlock Text="Что внутри" Style="{DynamicResource Strong}" Margin="0,0,0,6"/>
+        <Border Style="{DynamicResource Choice}" Margin="0,0,0,8">
+          <UniformGrid Columns="2">
+            <RadioButton x:Name="Full" GroupName="kind" Content="Копия с модами" IsChecked="True"/>
+            <RadioButton x:Name="Clean" GroupName="kind" Content="Чистая игра"/>
+          </UniformGrid>
+        </Border>
         <TextBlock x:Name="KindText" Style="{DynamicResource Note}"/>
       </StackPanel>
       <TextBlock x:Name="Info" Style="{DynamicResource Note}" Margin="0,12,0,0"/>

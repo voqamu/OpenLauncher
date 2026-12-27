@@ -95,6 +95,11 @@ static partial class Tests
             "{\"number\":5,\"name\":\"BadPort\",\"ip\":\"x.com\",\"port\":70000}, 17, null]}");
         Check("подозрительные серверы пропущены", l.Count == 2, l.Count.ToString());
         Check("сортировка и поля", l[0].Name == "One" && l[1].Name == "Южный" && l[1].Port == 8904 && l[1].QueueText == "очередь 3" && l[0].QueueText == "");
+        Func<int, int, Server> full = (online, queue) => new Server { Number = 7, Name = "Mesa", Online = online, MaxPlayers = 1000, Queue = queue, Experience = 2 };
+        Check("метка сервера", full(500, 0).MarkText == "" && full(949, 0).MarkText == "" && full(968, 0).MarkText == "осталось 32" && full(1000, 0).MarkText == "мест нет" && full(1000, 97).MarkText == "очередь 97");
+        Check("свободные места в шапке", full(794, 0).FreeText == "Свободно мест: 206" && full(1000, 97).FreeText == "Очередь 97" && full(968, 0).FreeText == "Осталось мест: 32");
+        Check("опыт рядом с очередью короче", full(500, 0).BonusWord == "опыт" && full(1000, 97).BonusMark == "x2" && full(1000, 97).BonusWord == "");
+        Check("сервер без мест не помечен", new Server { Name = "x" }.MarkText == "");
         Check("чужой формат даёт понятную ошибку", Throws(() => ServerList.Parse("[]")) && Throws(() => ServerList.Parse("<html>")));
     }
 
@@ -128,33 +133,54 @@ static partial class Tests
     /// <summary>Текст читается в любой палитре, в любой час и на любом сервере.</summary>
     static void Colors()
     {
-        var worst = new Dictionary<string, double>();
-        var where = "";
-        Action<string, Rgb, Rgb, string> add = (name, a, b, at) =>
+        var bad = new Dictionary<string, string>();
+        var count = 0;
+        Action<string, Rgb, Rgb, double, string> add = (name, a, b, least, at) =>
         {
+            count++;
             var c = Rgb.Contrast(a, b);
-            double old;
-            if (worst.TryGetValue(name, out old) && old <= c) return;
-            worst[name] = c;
-            if (c < 4.5) where += name + " " + at + "; ";
+            if (c < least && !bad.ContainsKey(name)) bad[name] = name + " " + at + " " + c.ToString("0.00");
         };
         var white = Rgb.Parse("#FFFFFF");
+        var near = "";
         foreach (var light in new[] { false, true })
             foreach (var palette in Palettes.All)
-                for (var i = 0; i <= 100; i++)
-                {
-                    var server = new Server { Number = i + 1, Online = i * 10, MaxPlayers = 1000 };
-                    var look = Palettes.Compute(palette, light, i * .24, Palettes.Accents[i % 5], server);
-                    var at = palette + (light ? " светлая " : " тёмная ") + i;
-                    foreach (var bg in new[] { look.Bg, look.Rail, look.Panel, look.Field, look.Selected, look.RailSelected }) { add("текст", look.Ink, bg, at); add("пояснения", look.Muted, bg, at); }
-                    foreach (var bg in new[] { look.Bg, look.Panel, look.Selected }) add("цвет оформления", look.Accent, bg, at);
-                    add("кнопка", look.OnAccent, look.Accent, at);
-                    add("предупреждение", look.Warn, look.Bg, at);
-                    add("панель", white, look.Top, at); add("панель", white, look.Middle, at); add("панель", white, look.Top.Mix(look.Middle, .5), at);
-                    if (palette != Palettes.Sky) add("панель", white, look.Bottom, at); // у неба внизу пейзаж, текста там нет
-                }
-        Check("текст читается во всех палитрах", where.Length == 0, where);
-        Check("неизвестная палитра и чужой цвет не ломают окно", Palettes.Compute("???", false, 30, "красный", null).Palette == Palettes.Sky && !Throws(() => Palettes.Compute(Palettes.Own, true, -5, null, null)));
+                foreach (var rodina in new[] { false, true })
+                    for (var i = 0; i <= 200; i++)
+                    {
+                        // Номер, час, загрузка и свой цвет меняются вразнобой, чтобы встретились разные сочетания.
+                        var server = new Server { Number = i % 60 + 1, Online = i * 5, MaxPlayers = 1000 };
+                        var look = Palettes.Compute(palette, light, i * .12, Palettes.Accents[i % 5], server, rodina);
+                        var at = palette + (light ? " светлая " : " тёмная ") + (rodina ? "Rodina " : "Arizona ") + i;
+                        foreach (var bg in new[] { look.Bg, look.Raised, look.Control, look.ControlHover, look.Field, look.Popup, look.Selected, look.WarnSoft, look.DangerSoft }) add("текст", look.Ink, bg, 4.5, at);
+                        foreach (var bg in new[] { look.Bg, look.Raised, look.Field, look.Popup, look.Selected, look.WarnSoft, look.DangerSoft }) add("пояснения", look.Muted, bg, 4.5, at);
+                        foreach (var bg in new[] { look.Bg, look.Raised, look.Selected, look.WarnSoft }) add("предупреждение", look.Warn, bg, 4.5, at);
+                        foreach (var bg in new[] { look.Bg, look.Popup, look.DangerSoft }) add("ошибка", look.Danger, bg, 4.5, at);
+                        foreach (var bg in new[] { look.Bg, look.Raised, look.Popup, look.Selected }) add("цвет оформления", look.Accent, bg, 4.5, at);
+                        add("кнопка", look.OnAccent, look.Accent, 4.5, at); add("кнопка под курсором", look.OnAccent, look.AccentHover, 4.5, at);
+                        add("«Играть»", look.OnPlay, look.Play, 4.5, at); add("«Играть» под курсором", look.OnPlay, look.PlayHover, 4.5, at);
+                        foreach (var bg in new[] { look.Bg, look.Field, look.Popup }) add("рамка поля", look.Edge, bg, 3, at);
+                        add("переключатель", look.SwitchOff, look.Bg, 3, at); add("кружок переключателя", white, look.SwitchOff, 3, at);
+                        add("линия онлайна", look.Gauge, look.Bg, 3, at); add("линия полного сервера", look.WarnLine, look.Bg, 3, at); add("линия полного выбранного", look.WarnLine, look.Selected, 3, at);
+
+                        // Шапка: вкладки сверху, крупное название ниже, строка под ним на плато, а без пейзажа на самой шапке.
+                        add("вкладки", white, look.Sky0, 4.5, at); add("вкладки", white, look.Sky1, 4.5, at); add("название сервера", white, look.Sky2, 3, at);
+                        var ground = look.HasSky ? new[] { look.Mid, look.Mid.Mix(look.Near, .35) } : palette == Palettes.Load ? new[] { look.Sky2, look.Sky3, look.Liquid } : new[] { look.Sky2, look.Sky3, look.Glow1, look.Glow2 };
+                        foreach (var bg in ground) add("строка сервера", white, bg, 4.5, at);
+                        foreach (var bg in new[] { look.Sky0, look.Sky1, look.Sky2, look.Sky3 }.Concat(ground))
+                        {
+                            Rgb plate = bg.Mix(Palettes.PlateColor, Palettes.Plate), solid = bg.Mix(Palettes.PlateColor, Palettes.SolidPlate);
+                            add("ник", white, plate, 4.5, at); add("край «Играть»", look.Play, plate, 3, at);
+                            add("очередь в шапке", Palettes.Mark, solid, 4.5, at); add("ошибка в шапке", Palettes.ErrorMark, solid, 4.5, at);
+                        }
+                        if (Palettes.Apart(look.Warn.Hue, look.Accent.Hue) < 30) near = at + " " + Palettes.Apart(look.Warn.Hue, look.Accent.Hue).ToString("0");
+                    }
+        Check("текст читается во всех палитрах, пар проверено: " + count, bad.Count == 0, string.Join("; ", bad.Values));
+        Check("предупреждение не сливается с цветом окна", near == "", near);
+        var one = Palettes.Compute(Palettes.Horizon, false, 3, null, null); var other = Palettes.Compute(Palettes.Horizon, false, 19, null, null);
+        Check("«Горизонт»: небо меняется, окно нет", one.Sky0.R != other.Sky0.R && one.Accent.R == other.Accent.R && one.Bg.G == other.Bg.G);
+        Check("небо по часам и на выбор", Palettes.SkyHour(Palettes.Clock, 15.5) == 15.5 && Palettes.SkyHour("???", 4) == 4 && Palettes.SkyHour("day", 2) == 13 && Palettes.Skies.Length == Palettes.SkyTitles.Length && Palettes.All.Length == Palettes.Titles.Length && Palettes.All.Length == Palettes.Hints.Length);
+        Check("неизвестная палитра и чужой цвет не ломают окно", Palettes.Compute("???", false, 30, "красный", null).Palette == Palettes.Horizon && !Throws(() => Palettes.Compute(Palettes.Own, true, -5, null, null)));
         Check("сервер без мест не ломает расчёт", Palettes.Fullness(new Server { Online = 5 }) == 0 && Palettes.Fullness(new Server { Online = 50, MaxPlayers = 10 }) == 1);
     }
 
@@ -185,7 +211,11 @@ static partial class Tests
         r = Settings.Load(p);
         Check("настройки прошлой версии читаются", r.Nick == "Old_Player" && r.Options["-x"] && r.ReserveCdn.SequenceEqual(new[] { false, false, false }));
         Check("у прошлой версии память и CDN прежние, проверка включена", r.Memory == 2048 && !r.OmitCdn && r.CheckUpdates);
-        Check("у прошлой версии палитра по умолчанию", r.Palette == Palettes.Sky && !r.LightLook && r.Animation && !r.LookChosen);
+        Check("у прошлой версии палитра по умолчанию", r.Palette == Palettes.Horizon && r.SkyTime == Palettes.Clock && !r.LightLook && r.Animation && r.LookSeen == 0);
+        File.WriteAllText(p, "{\"Palette\":\"sky\",\"LookChosen\":false}"); Check("«Небо», которое не выбирали, сменяется «Горизонтом»", Settings.Load(p).Palette == Palettes.Horizon);
+        foreach (var kept in new[] { "sky", "server", "load", "own" }) { File.WriteAllText(p, "{\"Palette\":\"" + kept + "\",\"Accent\":\"#4CC38A\",\"LightLook\":true,\"LookChosen\":true}"); var k = Settings.Load(p); Check("выбранная раньше палитра остаётся: " + kept, k.Palette == kept && k.Accent == "#4CC38A" && k.LightLook); }
+        new Settings { Palette = Palettes.Sky, SkyTime = "dusk", LookSeen = Settings.LookNow }.Save(p); Check("выбор неба сохраняется", Settings.Load(p).Palette == Palettes.Sky && Settings.Load(p).SkyTime == "dusk");
+        File.WriteAllText(p, "{\"SkyTime\":\"полдень\"}"); Check("странное небо исправлено", Settings.Load(p).SkyTime == Palettes.Clock);
         new Settings { Memory = 0, OmitCdn = true, CheckUpdates = false }.Save(p);
         r = Settings.Load(p);
         Check("«не задавать» сохраняется", r.Memory == 0 && r.OmitCdn && !r.CheckUpdates && !r.WithMoonLoader);

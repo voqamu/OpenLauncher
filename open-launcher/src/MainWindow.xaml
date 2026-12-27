@@ -1,166 +1,327 @@
-<!-- Стили лежат в Theme.xaml, цвета считает Palette.cs. Слева меню, посередине раздел, справа всегда панель запуска. -->
+<!-- Стили лежат в Theme.xaml, цвета считает Palette.cs. Сверху шапка с вкладками и запуском, под ней один раздел. Шапкой управляет BandView.cs, рисует её LookView.cs. -->
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Open Launcher" Width="1080" Height="740" MinWidth="960" MinHeight="600"
         WindowStartupLocation="CenterScreen" Background="{DynamicResource Bg}" Foreground="{DynamicResource Ink}"
         FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True">
   <Grid>
-    <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="190"/>
-      <ColumnDefinition Width="*"/>
-      <ColumnDefinition Width="280"/>
-    </Grid.ColumnDefinitions>
-    <Grid.RowDefinitions>
-      <RowDefinition Height="*"/>
-      <RowDefinition Height="Auto"/>
-    </Grid.RowDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
 
-    <!-- Меню -->
-    <Border Background="{DynamicResource Rail}" Padding="12,14">
-      <DockPanel>
-        <TextBlock x:Name="LauncherVersion" DockPanel.Dock="Bottom" Style="{DynamicResource Note}" Margin="10,0,0,0"/>
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,0,0,10">
-          <RadioButton x:Name="Russian" GroupName="language" Content="Русский" FontSize="13" Margin="0,0,4,0"/>
-          <RadioButton x:Name="English" GroupName="language" Content="English" FontSize="13" Margin="0"/>
+    <!-- Шапка. Текст в ней всегда белый -->
+    <Border x:Name="Band" Height="208" TextElement.Foreground="White" ClipToBounds="True">
+      <Grid x:Name="BandArt">
+        <StackPanel x:Name="Nav" Orientation="Horizontal" Height="72" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="28,0,0,0">
+          <Border Background="#A80C161B" CornerRadius="8" Padding="3" VerticalAlignment="Center" Margin="0,0,10,0"><StackPanel x:Name="Projects" Orientation="Horizontal"/></Border>
+          <RadioButton x:Name="NavServers" Style="{DynamicResource Tab}" Content="Серверы" IsChecked="True"/>
+          <RadioButton x:Name="NavBuilds" Style="{DynamicResource Tab}" Content="Сборки" ToolTip="Несколько игр со своими модами"/>
+          <RadioButton x:Name="NavMods" Style="{DynamicResource Tab}" Content="Моды" ToolTip="MoonLoader, скрипты и библиотеки"/>
+          <RadioButton x:Name="NavGame" Style="{DynamicResource Tab}" Content="Параметры игры"/>
+          <RadioButton x:Name="NavFiles" Style="{DynamicResource Tab}" Content="Файлы игры"/>
+          <RadioButton x:Name="NavLauncher" Style="{DynamicResource Tab}" Content="Лаунчер" ToolTip="Оформление, обновления и поведение лаунчера"/>
         </StackPanel>
-        <StackPanel>
-          <StackPanel x:Name="Projects" Orientation="Horizontal" Margin="0,0,0,16"/>
-          <RadioButton x:Name="NavServers" Style="{DynamicResource Nav}" Content="Серверы" IsChecked="True" Tag="M3 4H21V10H3Z M3 14H21V20H3Z M7 7H7.01 M7 17H7.01"/>
-          <RadioButton x:Name="NavBuilds" Style="{DynamicResource Nav}" Content="Сборки" ToolTip="Несколько игр со своими модами" Tag="M12 3L21 8 12 13 3 8Z M3 12.5L12 17.5 21 12.5 M3 17L12 22 21 17"/>
-          <RadioButton x:Name="NavMods" Style="{DynamicResource Nav}" Content="Моды" ToolTip="MoonLoader, скрипты и библиотеки" Tag="M4 4H11V11H4Z M13 13H20V20H13Z M16.5 4V11 M13 7.5H20 M4 13H11V20H4Z"/>
-          <RadioButton x:Name="NavGame" Style="{DynamicResource Nav}" Content="Параметры игры" Tag="M4 7H13 M19 7H20 M4 17H5 M11 17H20 M16 4V10 M8 14V20"/>
-          <RadioButton x:Name="NavFiles" Style="{DynamicResource Nav}" Content="Файлы игры" Tag="M3 6H10L12 9H21V19H3Z"/>
-          <RadioButton x:Name="NavLauncher" Style="{DynamicResource Nav}" Content="Лаунчер" ToolTip="Оформление, обновления и поведение лаунчера" Tag="M12 3V14 M7 10L12 15 17 10 M4 20H20"/>
-        </StackPanel>
-      </DockPanel>
+
+        <!-- Полная шапка, только в «Серверах» -->
+        <Grid x:Name="Hero" Margin="28,0,28,0">
+          <TextBlock x:Name="PayDay" FontSize="14" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,26,0,0" ToolTip="PayDay приходит каждые полчаса, в :00 и :30.&#10;Время считается по часам вашего компьютера"/>
+          <StackPanel x:Name="Chosen" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,72,0,0">
+            <Grid Height="54"><TextBlock x:Name="ChosenName" FontFamily="{DynamicResource Display}" FontSize="46" FontWeight="SemiBold" Margin="-2,0,0,0" VerticalAlignment="Center"/></Grid>
+            <Grid Height="26" Margin="0,18,0,0">
+              <TextBlock x:Name="NoServer" Text="Нажмите на любой в списке ниже" VerticalAlignment="Center"/>
+              <StackPanel x:Name="ChosenState" Orientation="Horizontal">
+                <TextBlock x:Name="ChosenNumber" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <Border CornerRadius="6" Padding="8,2" Margin="-4,0,8,0" VerticalAlignment="Center" ToolTip="{Binding OnlineHint}">
+                  <Border.Style>
+                    <Style TargetType="Border">
+                      <Setter Property="Background" Value="#DB0C161B"/><Setter Property="TextElement.Foreground" Value="#F1B44C"/><Setter Property="TextElement.FontWeight" Value="SemiBold"/>
+                      <Style.Triggers><DataTrigger Binding="{Binding MarkText}" Value=""><Setter Property="Background" Value="Transparent"/><Setter Property="TextElement.Foreground" Value="White"/><Setter Property="TextElement.FontWeight" Value="Normal"/><Setter Property="Margin" Value="-8,0,4,0"/></DataTrigger></Style.Triggers>
+                    </Style>
+                  </Border.Style>
+                  <TextBlock Text="{Binding FreeText}"/>
+                </Border>
+                <TextBlock Text="{Binding PingText}" ToolTip="{Binding PingHint}" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Grid>
+            <TextBlock x:Name="ChosenBuild" FontSize="13" TextTrimming="CharacterEllipsis" MaxWidth="250" HorizontalAlignment="Left" Margin="0,-3,0,0" Visibility="Collapsed"/>
+          </StackPanel>
+          <StackPanel x:Name="Launch" Width="436" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,76,0,0">
+            <Border x:Name="Plate" Background="#A80C161B" CornerRadius="12" Padding="4">
+              <DockPanel KeyboardNavigation.TabNavigation="Local">
+                <Button x:Name="Play" TabIndex="3" DockPanel.Dock="Right" Style="{DynamicResource PlayButton}" Content="Играть" Width="176" Height="52" FontSize="20" Margin="4,0,0,0" IsDefault="True"/>
+                <Button x:Name="NickMenu" TabIndex="2" DockPanel.Dock="Right" Style="{DynamicResource OnBand}" Width="38" Height="44" Padding="9,0" ToolTip="Сохранённые ники" AutomationProperties.Name="Сохранённые ники"><Path Style="{DynamicResource Icon}" Data="M6 9L12 15 18 9"/></Button>
+                <Grid>
+                  <TextBox x:Name="Nick" TabIndex="1" Style="{DynamicResource BandBox}" MaxLength="20" AutomationProperties.Name="Ник"/>
+                  <TextBlock Text="Ник" FontSize="12" Margin="12,6,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"/>
+                </Grid>
+              </DockPanel>
+            </Border>
+            <Grid Height="30" Margin="0,7,0,0">
+              <StackPanel x:Name="Links" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,-6,0">
+                <Button x:Name="MakeShortcut" Style="{DynamicResource OnBandIconed}" Content="Создать ярлык" Tag="M3 4H21V16H3Z M8 20H16 M12 16V20" Margin="0,0,8,0" ToolTip="Создать на рабочем столе ярлык, который сразу запускает игру на этом сервере"/>
+                <Button x:Name="CopyCommand" Style="{DynamicResource OnBandIconed}" Content="Копировать команду запуска" Tag="M9 9H20V20H9Z M5 15H4V4H15V5"/>
+              </StackPanel>
+              <Border x:Name="NickError" Background="#DB0C161B" CornerRadius="8" Padding="12,4" VerticalAlignment="Top" Visibility="Collapsed">
+                <TextBlock x:Name="NickErrorText" FontSize="13" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+              </Border>
+            </Grid>
+          </StackPanel>
+        </Grid>
+
+        <!-- Сложенная шапка остальных разделов -->
+        <Border x:Name="Mini" Background="#A80C161B" CornerRadius="12" Padding="4" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,28,0" Visibility="Collapsed">
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="Who" Style="{DynamicResource OnBand}" Height="44" Padding="10,0">
+              <StackPanel Orientation="Horizontal">
+                <StackPanel MinWidth="104" MaxWidth="170" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="WhoServer" FontFamily="{DynamicResource Display}" FontSize="15" FontWeight="SemiBold"/>
+                    <!-- На узком окне вместо слова «очередь» часы -->
+                    <Path x:Name="WhoClock" Data="M7 1A6 6 0 1 0 7 13A6 6 0 1 0 7 1 M7 3.8V7L9.2 8.6" Stroke="#F1B44C" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="8,3,-4,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                    <TextBlock x:Name="WhoQueue" FontSize="12" FontWeight="SemiBold" Foreground="#F1B44C" Margin="8,2,0,0"/>
+                  </StackPanel>
+                  <TextBlock x:Name="WhoNick" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <Path Style="{DynamicResource Icon}" Data="M6 9L12 15 18 9" Margin="12,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="PlayMini" Style="{DynamicResource PlayButton}" Content="Играть" Width="128" Height="44" FontSize="18" Margin="4,0,0,0" IsDefault="True"/>
+          </StackPanel>
+        </Border>
+
+        <!-- Меню под ником: сохранённые ники, а в сложенной шапке ещё ник, сервер, ярлык и команда -->
+        <Popup x:Name="Menu" StaysOpen="False" AllowsTransparency="True" Placement="Bottom" VerticalOffset="6">
+          <Border Background="{DynamicResource Popup}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="12" Padding="8" Width="290" TextElement.Foreground="{DynamicResource Ink}" TextElement.FontSize="14">
+            <StackPanel x:Name="MenuItems">
+              <StackPanel x:Name="MenuNick" Margin="4,4,4,8">
+                <TextBlock x:Name="MenuBuild" Style="{DynamicResource Note}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" Visibility="Collapsed"/>
+                <TextBlock Text="Ник" Style="{DynamicResource Note}" Margin="2,0,0,4"/>
+                <TextBox x:Name="NickMini" MaxLength="20" AutomationProperties.Name="Ник"/>
+                <TextBlock x:Name="MenuNickError" Foreground="{DynamicResource Danger}" FontSize="13" TextWrapping="Wrap" Margin="2,6,0,0" Visibility="Collapsed"/>
+              </StackPanel>
+              <TextBlock x:Name="SavedHint" Style="{DynamicResource Note}" Margin="10,4"/>
+              <ScrollViewer MaxHeight="190" VerticalScrollBarVisibility="Auto" Focusable="False"><StackPanel x:Name="SavedNicks"/></ScrollViewer>
+              <StackPanel x:Name="MenuMore">
+                <Border Height="1" Background="{DynamicResource Line}" Margin="10,8"/>
+                <Button x:Name="MenuServer" Style="{DynamicResource MenuRow}" Content="Выбрать другой сервер" Tag="M3 4H21V10H3Z M3 14H21V20H3Z M7 7H7.01 M7 17H7.01"/>
+                <Button x:Name="MenuShortcut" Style="{DynamicResource MenuRow}" Content="Создать ярлык" Tag="M3 4H21V16H3Z M8 20H16 M12 16V20"/>
+                <Button x:Name="MenuCopy" Style="{DynamicResource MenuRow}" Content="Копировать команду запуска" Tag="M9 9H20V20H9Z M5 15H4V4H15V5"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </Popup>
+      </Grid>
     </Border>
 
-    <DockPanel Grid.Column="1" Margin="18,16,18,10">
-      <!-- Сообщения -->
-      <StackPanel DockPanel.Dock="Top">
-        <Border x:Name="LookBar" Style="{DynamicResource Bar}" Visibility="Collapsed">
-          <StackPanel>
-            <TextBlock Text="У лаунчера новое оформление. Палитру, светлую или тёмную тему можно выбрать под себя." TextWrapping="Wrap"/>
-            <WrapPanel Margin="0,8,0,0">
-              <Button x:Name="ChooseLook" Style="{DynamicResource Main}" Content="Выбрать" Margin="0,0,8,0"/>
-              <Button x:Name="HideLook" Content="Оставить так"/>
+    <DockPanel Grid.Row="1">
+      <!-- Сообщения. Видно самое важное из них, остальные ждут: см. OneNotice в BandView.cs -->
+      <Border x:Name="Notices" DockPanel.Dock="Top" Padding="{DynamicResource PagePad}" Margin="0,8,0,0">
+        <StackPanel>
+        <Grid x:Name="NoticeList">
+        <Border x:Name="CrashBar" Style="{DynamicResource NoticeDanger}" Visibility="Collapsed">
+          <DockPanel>
+            <Path Style="{DynamicResource NoticeIcon}" Data="M12 4L21 19H3Z M12 10V14 M12 16.5V16.6" Stroke="{DynamicResource Danger}"/>
+            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right" MaxWidth="520" Margin="16,0,0,0">
+              <Button x:Name="CrashDetails" Style="{DynamicResource Quiet}" Content="Подробнее" Margin="0,0,8,0"/>
+              <Button x:Name="CrashRestore" Content="Вернуть как было" Margin="0,0,8,0" ToolTip="Включить и выключить скрипты так, как было до последних изменений"/>
+              <Button x:Name="CrashNoScripts" Style="{DynamicResource Main}" Content="Запустить без скриптов" Margin="0,0,8,0" ToolTip="Один запуск без MoonLoader. Потом он вернётся сам"/>
+              <Button x:Name="HideCrash" Style="{DynamicResource IconOnly}" ToolTip="Скрыть" AutomationProperties.Name="Скрыть" VerticalAlignment="Center"><Path Style="{DynamicResource Icon}" Data="M6 6L18 18 M18 6L6 18"/></Button>
             </WrapPanel>
-          </StackPanel>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock x:Name="CrashText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+          </DockPanel>
         </Border>
-        <Border x:Name="NoGameBar" Style="{DynamicResource Bar}" Visibility="Collapsed">
-          <StackPanel>
-            <TextBlock x:Name="NoGameText" TextWrapping="Wrap"/>
-            <CheckBox x:Name="WithMoonLoaderNow" Margin="0,8,0,0"><TextBlock TextWrapping="Wrap"><Run Text="Поставить и MoonLoader, он нужен для скриптов .lua"/> <Run Text="(около 30 МБ, вместе с библиотеками)" Foreground="{DynamicResource Muted}"/></TextBlock></CheckBox>
-            <WrapPanel Margin="0,8,0,0">
-              <Button x:Name="InstallNow" Style="{DynamicResource Main}" Content="Скачать игру" Margin="0,0,8,0"/>
-              <Button x:Name="BrowseNow" Content="Указать папку"/>
+        <Border x:Name="NoGameBar" Style="{DynamicResource NoticeWarn}" Visibility="Collapsed">
+          <DockPanel>
+            <Path Style="{DynamicResource NoticeIcon}" Data="M12 4L21 19H3Z M12 10V14 M12 16.5V16.6" Stroke="{DynamicResource Warn}"/>
+            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right" MaxWidth="520" Margin="16,0,0,0">
+              <Button x:Name="BrowseNow" Content="Указать папку" Margin="0,0,8,0"/>
+              <Button x:Name="InstallNow" Style="{DynamicResource Main}" Content="Скачать игру"/>
             </WrapPanel>
-          </StackPanel>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock x:Name="NoGameText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+              <CheckBox x:Name="WithMoonLoaderNow" Margin="0,8,0,2"><TextBlock TextWrapping="Wrap"><Run Text="Поставить и MoonLoader, он нужен для скриптов .lua"/> <Run Text="(около 30 МБ, вместе с библиотеками)" Foreground="{DynamicResource Muted}"/></TextBlock></CheckBox>
+            </StackPanel>
+          </DockPanel>
         </Border>
-        <Border x:Name="CrashBar" Style="{DynamicResource Bar}" Visibility="Collapsed">
-          <StackPanel>
-            <TextBlock x:Name="CrashText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-            <WrapPanel Margin="0,8,0,-8">
-              <Button x:Name="CrashNoScripts" Style="{DynamicResource Main}" Content="Запустить без скриптов" Margin="0,0,8,8" ToolTip="Один запуск без MoonLoader. Потом он вернётся сам"/>
-              <Button x:Name="CrashRestore" Content="Вернуть скрипты" Margin="0,0,8,8" ToolTip="Включить и выключить их так, как было до последних изменений"/>
-              <Button x:Name="CrashDetails" Content="Подробнее" Margin="0,0,8,8"/>
-              <Button x:Name="HideCrash" Content="Скрыть" Margin="0,0,0,8"/>
-            </WrapPanel>
-          </StackPanel>
-        </Border>
-        <Border x:Name="PcBar" Style="{DynamicResource Bar}" Visibility="Collapsed">
-          <StackPanel>
-            <TextBlock x:Name="PcText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-            <WrapPanel Margin="0,8,0,0">
+        <Border x:Name="PcBar" Style="{DynamicResource NoticeWarn}" Visibility="Collapsed">
+          <DockPanel>
+            <Path Style="{DynamicResource NoticeIcon}" Data="M12 4L21 19H3Z M12 10V14 M12 16.5V16.6" Stroke="{DynamicResource Warn}"/>
+            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right" MaxWidth="520" Margin="16,0,0,0">
               <Button x:Name="PcDetails" Style="{DynamicResource Main}" Content="Что делать" Margin="0,0,8,0"/>
-              <Button x:Name="HidePc" Content="Скрыть" ToolTip="Не напоминать, пока не появится что-то новое"/>
+              <Button x:Name="HidePc" Style="{DynamicResource IconOnly}" ToolTip="Не напоминать, пока не появится что-то новое" AutomationProperties.Name="Скрыть" VerticalAlignment="Center"><Path Style="{DynamicResource Icon}" Data="M6 6L18 18 M18 6L6 18"/></Button>
             </WrapPanel>
-          </StackPanel>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock x:Name="PcText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+          </DockPanel>
         </Border>
-        <Border x:Name="UpdateBar" Style="{DynamicResource Bar}" Visibility="Collapsed">
-          <StackPanel>
-            <TextBlock x:Name="UpdateText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-            <WrapPanel Margin="0,8,0,0">
+        <Border x:Name="UpdateBar" Style="{DynamicResource NoticeWarn}" Visibility="Collapsed">
+          <DockPanel>
+            <Path Style="{DynamicResource NoticeIcon}" Data="M12 4L21 19H3Z M12 10V14 M12 16.5V16.6" Stroke="{DynamicResource Warn}"/>
+            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right" MaxWidth="520" Margin="16,0,0,0">
               <Button x:Name="UpdateNow" Style="{DynamicResource Main}" Content="Обновить игру" Margin="0,0,8,0" Visibility="Collapsed"/>
               <Button x:Name="HideUpdate" Content="Скрыть" ToolTip="Не напоминать, пока не появятся новые отличия"/>
             </WrapPanel>
-          </StackPanel>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock x:Name="UpdateText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+          </DockPanel>
         </Border>
-        <Border x:Name="LauncherBar" Style="{DynamicResource Bar}" Visibility="Collapsed">
-          <StackPanel>
-            <TextBlock x:Name="LauncherText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-            <WrapPanel Margin="0,8,0,0">
+        <Border x:Name="LauncherBar" Style="{DynamicResource Notice}" Visibility="Collapsed">
+          <DockPanel>
+            <Path Style="{DynamicResource NoticeIcon}" Data="M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3 M12 11V16.5 M12 7.6V7.7"/>
+            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right" MaxWidth="520" Margin="16,0,0,0">
+              <Button x:Name="LauncherNews" Style="{DynamicResource Quiet}" Content="Что нового" Margin="0,0,8,0" ToolTip="Открыть страницу выпуска в браузере"/>
               <Button x:Name="UpdateLauncher" Style="{DynamicResource Main}" Content="Обновить лаунчер" Margin="0,0,8,0"/>
-              <Button x:Name="LauncherNews" Content="Что нового" Margin="0,0,8,0" ToolTip="Открыть страницу выпуска в браузере"/>
               <Button x:Name="HideLauncher" Content="Не сейчас" ToolTip="Не напоминать об этой версии. Обновиться можно и позже, кнопкой в разделе «Лаунчер»"/>
             </WrapPanel>
-          </StackPanel>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock x:Name="LauncherText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+          </DockPanel>
         </Border>
-      </StackPanel>
+        <Border x:Name="LookBar" Style="{DynamicResource Notice}" Visibility="Collapsed">
+          <DockPanel>
+            <Path Style="{DynamicResource NoticeIcon}" Data="M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3 M12 11V16.5 M12 7.6V7.7"/>
+            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right" MaxWidth="520" Margin="16,0,0,0">
+              <Button x:Name="HideLook" Content="Оставить так" Margin="0,0,8,0"/>
+              <Button x:Name="ChooseLook" Style="{DynamicResource Main}" Content="Выбрать"/>
+            </WrapPanel>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="У лаунчера новое оформление. Прежние палитры остались, а ещё можно выбрать небо в шапке, тёмную или светлую тему." TextWrapping="Wrap"/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        </Grid>
+        <Button x:Name="MoreNotices" Style="{DynamicResource Quiet}" MinHeight="28" Padding="10,3" HorizontalAlignment="Right" Visibility="Collapsed"/>
+        </StackPanel>
+      </Border>
 
-      <Grid>
+      <Grid x:Name="PagesPlace">
         <!-- Серверы -->
         <DockPanel x:Name="PageServers">
-          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-            <Button x:Name="Refresh" Content="Обновить" DockPanel.Dock="Right" Margin="8,0,0,0" ToolTip="Обновить онлайн и пинг"/>
-            <TextBlock x:Name="PayDay" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" FontSize="13" Margin="12,0,4,0" VerticalAlignment="Center" ToolTip="PayDay приходит каждые полчаса, в :00 и :30.&#10;Время считается по часам вашего компьютера"/>
-            <Grid>
-              <TextBox x:Name="Search" AutomationProperties.Name="Поиск сервера"/>
-              <TextBlock x:Name="SearchHint" Text="Поиск сервера" Foreground="{DynamicResource Muted}" Margin="12,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+          <DockPanel DockPanel.Dock="Top" Margin="{DynamicResource PagePad}">
+            <Button x:Name="Refresh" Style="{DynamicResource Iconed}" Content="Обновить" Tag="M20 11A8 8 0 1 0 17.7 17 M20 5V11H14" DockPanel.Dock="Right" Margin="16,4,0,6" VerticalAlignment="Center" ToolTip="Обновить онлайн и пинг"/>
+            <Grid DockPanel.Dock="Left" Width="326" Margin="0,4,16,6">
+              <TextBox x:Name="Search" Padding="36,6,9,6" AutomationProperties.Name="Поиск сервера"/>
+              <Path Style="{DynamicResource Icon}" Stroke="{DynamicResource Muted}" Data="M10.5 4A6.5 6.5 0 1 0 10.5 17A6.5 6.5 0 1 0 10.5 4 M15.5 15.5L20 20" Margin="16,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
+              <TextBlock x:Name="SearchHint" Text="Название или номер сервера" Foreground="{DynamicResource Muted}" Margin="40,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
             </Grid>
+            <TextBlock x:Name="UpdatedText" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock x:Name="OnlineText" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
           </DockPanel>
-          <ListBox x:Name="Servers" Background="Transparent" BorderThickness="0" Margin="-8,0" Padding="0" HorizontalContentAlignment="Stretch"
-                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Серверы">
-            <ListBox.ItemContainerStyle>
-              <Style TargetType="ListBoxItem">
-                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-                <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
-                <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus}"/>
-                <Setter Property="Template">
-                  <Setter.Value>
-                    <ControlTemplate TargetType="ListBoxItem">
-                      <Border x:Name="b" Background="Transparent" CornerRadius="7" Padding="4,7,8,7" Margin="0,1">
-                        <ContentPresenter/>
-                      </Border>
-                      <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Panel}"/></Trigger>
-                        <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Selected}"/></Trigger>
-                      </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                  </Setter.Value>
-                </Setter>
-              </Style>
-            </ListBox.ItemContainerStyle>
-            <ListBox.ItemTemplate>
-              <DataTemplate>
-                <Grid>
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="32"/><ColumnDefinition Width="28"/><ColumnDefinition Width="*" MinWidth="88"/>
-                    <ColumnDefinition Width="Auto"/><ColumnDefinition Width="58"/><ColumnDefinition Width="*" MaxWidth="80"/><ColumnDefinition Width="86"/>
-                  </Grid.ColumnDefinitions>
-                  <Button Content="{Binding Star}" Tag="{Binding}" Background="Transparent" Foreground="{DynamicResource Accent}" Padding="6,0" FontSize="16" ToolTip="Избранное" AutomationProperties.Name="Избранное"/>
-                  <TextBlock Grid.Column="1" Text="{Binding Number}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
-                  <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                  <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding BonusText}" Foreground="{DynamicResource Accent}" FontSize="13" FontWeight="SemiBold" Margin="8,0,0,0" ToolTip="Акция на всём сервере по данным Arizona.&#10;Личные бонусы вашего аккаунта здесь не видны"/>
-                    <TextBlock Text="{Binding QueueText}" Foreground="{DynamicResource Accent}" FontSize="13" Margin="8,0"/>
-                  </StackPanel>
-                  <TextBlock Grid.Column="4" Text="{Binding PingText}" ToolTip="{Binding PingHint}" Foreground="{DynamicResource Muted}" FontSize="13" Margin="0,0,12,0" TextAlignment="Right" VerticalAlignment="Center"/>
-                  <ProgressBar Grid.Column="5" Value="{Binding Online, Mode=OneWay}" Maximum="{Binding MaxPlayers, Mode=OneWay}" Foreground="{Binding BarFill}" Height="5">
-                    <ProgressBar.Template>
-                      <ControlTemplate TargetType="ProgressBar">
-                        <Grid>
-                          <Border x:Name="PART_Track" Background="{DynamicResource Off}" CornerRadius="2.5"/>
-                          <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="2.5" HorizontalAlignment="Left"/>
-                        </Grid>
-                      </ControlTemplate>
-                    </ProgressBar.Template>
-                  </ProgressBar>
-                  <TextBlock Grid.Column="6" Text="{Binding OnlineText}" Foreground="{DynamicResource Muted}" FontSize="13" TextAlignment="Right" VerticalAlignment="Center"/>
-                </Grid>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
+          <ScrollViewer x:Name="ServersScroll" Style="{DynamicResource Page}">
+            <Grid Margin="{DynamicResource PagePad}">
+              <!-- Заголовки стоят в промежутках, которые оставляет ServerPanel -->
+              <TextBlock x:Name="FavoritesHead" Text="Избранные" FontSize="13" FontWeight="SemiBold" Margin="8,2,0,0" VerticalAlignment="Top" IsHitTestVisible="False"/>
+              <TextBlock x:Name="FavoritesTip" Text="Наведите на сервер и нажмите звезду или клавишу F, чтобы он всегда был сверху." Style="{DynamicResource Note}" Margin="8,2,0,0" VerticalAlignment="Top" IsHitTestVisible="False"/>
+              <Grid x:Name="RestHead" VerticalAlignment="Top" IsHitTestVisible="False"/>
+              <TextBlock x:Name="ServersEmpty" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="8,24" VerticalAlignment="Top" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+              <ListBox x:Name="Servers" Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTextSearchEnabled="False"
+                       AutomationProperties.Name="Серверы" AutomationProperties.HelpText="Стрелки выбирают сервер, F добавляет его в избранное, Enter запускает игру">
+                <ListBox.Template><ControlTemplate TargetType="ListBox"><ItemsPresenter/></ControlTemplate></ListBox.Template>
+                <ListBox.Resources>
+                  <!-- Звезда: у избранного закрашена, у остальных появляется вместо номера под курсором -->
+                  <Style x:Key="Star" TargetType="Button">
+                    <Setter Property="Width" Value="26"/><Setter Property="Height" Value="26"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Focusable" Value="False"/>
+                    <Setter Property="Template">
+                      <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                          <Grid Background="Transparent"><Path x:Name="p" Data="M12 3.5L14.6 9.1 20.7 9.8 16.2 14 17.4 20 12 17 6.6 20 7.8 14 3.3 9.8 9.4 9.1Z" Stroke="{DynamicResource Muted}" StrokeThickness="2" StrokeLineJoin="Round" Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center"><Path.LayoutTransform><ScaleTransform ScaleX="0.62" ScaleY="0.62"/></Path.LayoutTransform></Path></Grid>
+                          <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="p" Property="Stroke" Value="{DynamicResource Ink}"/></Trigger>
+                            <DataTrigger Binding="{Binding Favorite}" Value="True"><Setter TargetName="p" Property="Stroke" Value="{DynamicResource Ink}"/><Setter TargetName="p" Property="Fill" Value="{DynamicResource Ink}"/></DataTrigger>
+                          </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                      </Setter.Value>
+                    </Setter>
+                  </Style>
+                  <DataTemplate x:Key="Small">
+                    <Grid>
+                      <Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource Line}"/>
+              <ProgressBar Value="{Binding Online, Mode=OneWay}" Maximum="{Binding MaxPlayers, Mode=OneWay}" Foreground="{Binding BarFill}" Height="2" VerticalAlignment="Bottom" IsHitTestVisible="False" Focusable="False">
+                <ProgressBar.Template><ControlTemplate TargetType="ProgressBar"><Grid><Border x:Name="PART_Track"/><Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left"/></Grid></ControlTemplate></ProgressBar.Template>
+              </ProgressBar>
+                      <Grid Margin="8,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="number" Text="{Binding Number}" Foreground="{DynamicResource Muted}" FontSize="13" VerticalAlignment="Center"/>
+                        <Button x:Name="star" Tag="{Binding}" Style="{StaticResource Star}" ToolTip="{Binding StarHint}" AutomationProperties.Name="{Binding StarHint}" Margin="-6,0,0,0" HorizontalAlignment="Left" Visibility="Collapsed"/>
+                        <TextBlock x:Name="name" Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
+                          <Border x:Name="bonus" Background="{DynamicResource Ink}" CornerRadius="4" Padding="4,1,4,0" VerticalAlignment="Center" ToolTip="Акция на всём сервере по данным Arizona.&#10;Личные бонусы вашего аккаунта здесь не видны"><TextBlock Text="{Binding BonusMark}" Foreground="{DynamicResource Bg}" FontFamily="{DynamicResource Display}" FontSize="12" FontWeight="SemiBold"/></Border>
+                          <TextBlock Text="{Binding BonusWord}" FontSize="13" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                          <TextBlock Text="{Binding MarkText}" Foreground="{DynamicResource Warn}" FontSize="13" Margin="2,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <TextBlock x:Name="ping" Grid.Column="3" Width="42" Text="{Binding PingNumber}" ToolTip="{Binding PingHint}" Foreground="{DynamicResource Muted}" FontSize="13" TextAlignment="Right" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="online" Grid.Column="4" Text="{Binding Online}" FontFamily="{DynamicResource Display}" FontSize="15" TextAlignment="Right" VerticalAlignment="Center" Margin="0,2,0,0"/>
+                      </Grid>
+                    </Grid>
+                    <DataTemplate.Triggers>
+                      <DataTrigger Binding="{Binding BonusMark}" Value=""><Setter TargetName="bonus" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                      <!-- На узком окне опыту и очереди сразу не хватает места. Пинг тогда виден в шапке после выбора -->
+                      <MultiDataTrigger>
+                        <MultiDataTrigger.Conditions><Condition Binding="{Binding ElementName=Servers, Path=Tag}" Value="narrow"/><Condition Binding="{Binding Crowded}" Value="True"/></MultiDataTrigger.Conditions>
+                        <Setter TargetName="ping" Property="Visibility" Value="Collapsed"/>
+                      </MultiDataTrigger>
+                      <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter TargetName="star" Property="Visibility" Value="Visible"/><Setter TargetName="number" Property="Visibility" Value="Hidden"/></DataTrigger>
+                      <DataTrigger Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter TargetName="star" Property="Visibility" Value="Visible"/><Setter TargetName="number" Property="Visibility" Value="Hidden"/></DataTrigger>
+                      <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter TargetName="name" Property="FontWeight" Value="SemiBold"/><Setter TargetName="online" Property="FontWeight" Value="SemiBold"/><Setter TargetName="ping" Property="Foreground" Value="{DynamicResource Ink}"/><Setter TargetName="number" Property="Foreground" Value="{DynamicResource Ink}"/></DataTrigger>
+                    </DataTemplate.Triggers>
+                  </DataTemplate>
+                  <DataTemplate x:Key="Big">
+                    <Grid>
+                      <Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource Line}"/>
+              <ProgressBar Value="{Binding Online, Mode=OneWay}" Maximum="{Binding MaxPlayers, Mode=OneWay}" Foreground="{Binding BarFill}" Height="2" VerticalAlignment="Bottom" IsHitTestVisible="False" Focusable="False">
+                <ProgressBar.Template><ControlTemplate TargetType="ProgressBar"><Grid><Border x:Name="PART_Track"/><Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left"/></Grid></ControlTemplate></ProgressBar.Template>
+              </ProgressBar>
+                      <DockPanel Margin="8,0">
+                        <Button x:Name="star" Tag="{Binding}" Style="{StaticResource Star}" ToolTip="{Binding StarHint}" AutomationProperties.Name="{Binding StarHint}" DockPanel.Dock="Left" Margin="-6,0,4,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="online" DockPanel.Dock="Right" Text="{Binding Online}" FontFamily="{DynamicResource Display}" FontSize="19" VerticalAlignment="Center" Margin="8,2,0,0"/>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,0,2">
+                          <TextBlock x:Name="name" Text="{Binding Name}" FontFamily="{DynamicResource Display}" FontSize="18" LineHeight="21" LineStackingStrategy="BlockLineHeight" TextTrimming="CharacterEllipsis"/>
+                          <StackPanel x:Name="more" Orientation="Horizontal" TextElement.Foreground="{DynamicResource Muted}" TextElement.FontSize="13">
+                            <TextBlock Text="{Binding NumberText}" Margin="0,0,10,0"/>
+                            <TextBlock x:Name="ping" Text="{Binding PingText}" ToolTip="{Binding PingHint}" Margin="0,0,10,0"/>
+                            <Border x:Name="bonus" Background="{DynamicResource Ink}" CornerRadius="4" Padding="4,1,4,0" VerticalAlignment="Center" ToolTip="Акция на всём сервере по данным Arizona.&#10;Личные бонусы вашего аккаунта здесь не видны"><TextBlock Text="{Binding BonusMark}" Foreground="{DynamicResource Bg}" FontFamily="{DynamicResource Display}" FontSize="12" FontWeight="SemiBold"/></Border>
+                            <TextBlock Text="{Binding BonusWord}" Foreground="{DynamicResource Ink}" Margin="5,0,0,0"/>
+                            <TextBlock Text="{Binding MarkText}" Foreground="{DynamicResource Warn}" Margin="2,0,0,0"/>
+                          </StackPanel>
+                        </StackPanel>
+                      </DockPanel>
+                    </Grid>
+                    <DataTemplate.Triggers>
+                      <DataTrigger Binding="{Binding BonusMark}" Value=""><Setter TargetName="bonus" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                      <DataTrigger Binding="{Binding PingText}" Value=""><Setter TargetName="ping" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                      <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter TargetName="name" Property="FontWeight" Value="SemiBold"/><Setter TargetName="online" Property="FontWeight" Value="SemiBold"/><Setter TargetName="more" Property="TextElement.Foreground" Value="{DynamicResource Ink}"/></DataTrigger>
+                    </DataTemplate.Triggers>
+                  </DataTemplate>
+                </ListBox.Resources>
+                <ListBox.ItemContainerStyle>
+                  <Style TargetType="ListBoxItem">
+                    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                    <Setter Property="AutomationProperties.Name" Value="{Binding FullName}"/>
+                    <Setter Property="ToolTip" Value="{Binding OnlineHint}"/>
+                    <Setter Property="ToolTipService.InitialShowDelay" Value="900"/>
+                    <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus}"/>
+                    <Setter Property="Cursor" Value="Hand"/>
+                    <Setter Property="ContentTemplate" Value="{StaticResource Small}"/>
+                    <Setter Property="Template">
+                      <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                          <Border x:Name="b" Background="Transparent" CornerRadius="6,6,0,0"><ContentPresenter/></Border>
+                          <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Raised}"/></Trigger>
+                            <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Selected}"/></Trigger>
+                          </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                      </Setter.Value>
+                    </Setter>
+                    <Style.Triggers><DataTrigger Binding="{Binding Favorite}" Value="True"><Setter Property="ContentTemplate" Value="{StaticResource Big}"/></DataTrigger></Style.Triggers>
+                  </Style>
+                </ListBox.ItemContainerStyle>
+              </ListBox>
+            </Grid>
+          </ScrollViewer>
         </DockPanel>
 
         <!-- Сборки: содержимое в BuildsPanel.xaml -->
@@ -168,162 +329,171 @@
 
         <!-- Моды: содержимое в ModsPanel.xaml -->
         <Grid x:Name="PageMods" Visibility="Collapsed">
-          <StackPanel>
-            <TextBlock Text="Моды" Style="{DynamicResource Heading}"/>
+          <StackPanel Margin="{DynamicResource PagePad}">
+            <TextBlock Text="Моды" Style="{DynamicResource Heading}" Margin="0,20,0,8"/>
             <TextBlock x:Name="NoMods" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
           </StackPanel>
           <Border x:Name="ModsPlace" Background="{DynamicResource Bg}" Visibility="Collapsed"/>
         </Grid>
 
-        <!-- Параметры игры -->
-        <ScrollViewer x:Name="PageGame" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="0,0,10,0" Focusable="False">
-          <StackPanel>
-            <TextBlock Text="Параметры игры" Style="{DynamicResource Heading}"/>
-            <TextBlock Text="Память для игры, МБ" Style="{DynamicResource Caption}" Margin="0,0,0,7"/>
-            <WrapPanel x:Name="Memory"/>
-            <TextBlock Text="Настройки игры" Style="{DynamicResource Caption}"/>
-            <UniformGrid x:Name="Options" Columns="2"/>
-            <CheckBox x:Name="ModernCore" ToolTip="Сторонний плагин ModernCore by Softik Inquisitor. Скачивается с GitHub">
-              <TextBlock TextWrapping="Wrap"><Run Text="ModernCore"/> <Run Text="(бета, сторонний плагин)" Foreground="{DynamicResource Warn}"/></TextBlock>
-            </CheckBox>
-            <TextBlock Text="DirectX 11 ради более высокого FPS. Возможны вылеты и претензии античита." Style="{DynamicResource Note}" Margin="44,0,0,4"/>
-            <CheckBox x:Name="PreloadDlls">
-              <TextBlock TextWrapping="Wrap"><Run Text="Загружать свои DLL"/> <Run Text="(небезопасная функция)" Foreground="{DynamicResource Warn}"/></TextBlock>
-            </CheckBox>
-            <TextBlock x:Name="PreloadInfo" Foreground="{DynamicResource Warn}" FontSize="13" Margin="44,0,0,0" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
-            <TextBlock Text="Свои параметры" Style="{DynamicResource Caption}"/>
-            <TextBox x:Name="ExtraArguments" AutomationProperties.Name="Свои параметры запуска"/>
-            <TextBlock x:Name="ExtraInfo" FontSize="13" Margin="0,5,0,4" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-          </StackPanel>
+        <!-- Параметры игры. Переключатели с пояснениями раскладывает по группам App.cs -->
+        <ScrollViewer x:Name="PageGame" Style="{DynamicResource Page}" Visibility="Collapsed">
+          <Grid Margin="{DynamicResource PagePad}">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="{DynamicResource ColumnGap}"/><ColumnDefinition/><ColumnDefinition Width="{DynamicResource ColumnGap}"/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel Margin="0,20,0,0">
+              <TextBlock Text="Память и скорость" Style="{DynamicResource Heading}"/>
+              <TextBlock Text="Память для игры, МБ" Margin="0,2,0,6"/>
+              <Border Style="{DynamicResource Choice}" Margin="0,0,0,6"><Grid x:Name="Memory"/></Border>
+              <StackPanel x:Name="OptionsSpeed"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Margin="0,20,0,0">
+              <TextBlock Text="Картинка и окно" Style="{DynamicResource Heading}" Margin="0,0,0,4"/>
+              <StackPanel x:Name="OptionsLook"/>
+            </StackPanel>
+            <StackPanel Grid.Column="4" Margin="0,20,0,0">
+              <TextBlock Text="Вход и меню" Style="{DynamicResource Heading}" Margin="0,0,0,4"/>
+              <StackPanel x:Name="OptionsMenu"/>
+            </StackPanel>
+            <Border Grid.Row="1" Grid.ColumnSpan="5" Height="1" Background="{DynamicResource Line}" Margin="0,12,0,0"/>
+            <StackPanel Grid.Row="2" Margin="0,14,0,20">
+              <TextBlock Text="Свои параметры" Style="{DynamicResource Heading}"/>
+              <TextBox x:Name="ExtraArguments" FontFamily="Consolas" FontSize="13" AutomationProperties.Name="Свои параметры запуска"/>
+              <TextBlock x:Name="ExtraInfo" FontSize="13" Margin="0,6,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+            <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,14,0,20">
+              <TextBlock Text="На свой риск" Style="{DynamicResource Heading}" Margin="0,0,0,4"/>
+              <CheckBox x:Name="ModernCore" VerticalContentAlignment="Top" AutomationProperties.Name="ModernCore" ToolTip="Сторонний плагин ModernCore by Softik Inquisitor. Скачивается с GitHub">
+                <StackPanel>
+                  <TextBlock Text="ModernCore"/>
+                  <TextBlock Text="DirectX 11 ради более высокого FPS" Style="{DynamicResource Note}"/>
+                  <TextBlock Text="Бета, сторонний плагин. Возможны вылеты и претензии античита" Foreground="{DynamicResource Warn}" FontSize="13" TextWrapping="Wrap"/>
+                </StackPanel>
+              </CheckBox>
+            </StackPanel>
+            <StackPanel Grid.Row="2" Grid.Column="4" Margin="0,41,0,20">
+              <CheckBox x:Name="PreloadDlls" VerticalContentAlignment="Top" AutomationProperties.Name="Загружать свои DLL">
+                <StackPanel>
+                  <TextBlock Text="Загружать свои DLL"/>
+                  <TextBlock Text="Небезопасно: такая DLL получает все права игры" Foreground="{DynamicResource Warn}" FontSize="13" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="PreloadInfo" Style="{DynamicResource Note}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                </StackPanel>
+              </CheckBox>
+            </StackPanel>
+          </Grid>
         </ScrollViewer>
 
         <!-- Файлы игры -->
-        <ScrollViewer x:Name="PageFiles" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="0,0,10,0" Focusable="False">
-          <StackPanel>
-            <TextBlock Text="Файлы игры" Style="{DynamicResource Heading}"/>
-            <TextBlock Text="Папка с игрой" Style="{DynamicResource Caption}" Margin="0,0,0,7"/>
-            <DockPanel>
-              <Button x:Name="Browse" Content="Выбрать" DockPanel.Dock="Right" Margin="8,0,0,0"/>
-              <TextBox x:Name="Folder" IsReadOnly="True" AutomationProperties.Name="Папка с игрой"/>
-            </DockPanel>
-            <TextBlock Text="Состояние файлов" Style="{DynamicResource Caption}"/>
-            <TextBlock x:Name="FilesState" Style="{DynamicResource Note}" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"/>
-            <DockPanel Margin="0,0,0,10">
-              <Button x:Name="CheckFiles" Content="Проверить" DockPanel.Dock="Right" Margin="12,0,0,0" MinWidth="100" VerticalAlignment="Center" AutomationProperties.Name="Проверить файлы игры"/>
-              <StackPanel><TextBlock Text="Проверить файлы"/><TextBlock Text="Сверить с официальным списком, ничего не меняя" Style="{DynamicResource Note}"/></StackPanel>
-            </DockPanel>
-            <DockPanel Margin="0,0,0,10">
-              <Button x:Name="RepairGame" Content="Починить" DockPanel.Dock="Right" Margin="12,0,0,0" MinWidth="100" VerticalAlignment="Center" AutomationProperties.Name="Починить игру"/>
-              <StackPanel><TextBlock Text="Починить игру"/><TextBlock Text="Скачать заново только повреждённые и недостающие файлы. Скрипты и настройки не изменятся" Style="{DynamicResource Note}"/></StackPanel>
-            </DockPanel>
-            <DockPanel>
-              <Button x:Name="ResetGame" Content="Сбросить" DockPanel.Dock="Right" Margin="12,0,0,0" MinWidth="100" VerticalAlignment="Center" AutomationProperties.Name="Сбросить игру"/>
-              <StackPanel><TextBlock Text="Сбросить игру"/><TextBlock Text="Вернуть чистую игру без MoonLoader, скриптов и модов. Сначала покажет, что изменится" Style="{DynamicResource Note}"/></StackPanel>
-            </DockPanel>
-            <DockPanel Margin="0,10,0,0">
-              <Button x:Name="CheckPc" Content="Проверить" DockPanel.Dock="Right" Margin="12,0,0,0" MinWidth="100" VerticalAlignment="Center" AutomationProperties.Name="Проверить компьютер"/>
-              <StackPanel><TextBlock Text="Проверить компьютер"/><TextBlock Text="Хватает ли места, стоят ли компоненты Windows и не мешает ли антивирус" Style="{DynamicResource Note}"/></StackPanel>
-            </DockPanel>
-            <TextBlock Text="Портативный режим" Style="{DynamicResource Caption}"/>
-            <TextBlock x:Name="PortableState" Style="{DynamicResource Note}"/>
-            <Button x:Name="UpdateGame" Content="Обновить игру" Margin="0,8,0,0" HorizontalAlignment="Left" ToolTip="Докачать изменившиеся файлы портативной игры"/>
-            <StackPanel x:Name="InstallPanel" Visibility="Collapsed">
-              <CheckBox x:Name="WithMoonLoader" Margin="0,10,0,0"><TextBlock x:Name="WithMoonLoaderText" TextWrapping="Wrap"/></CheckBox>
-              <Button x:Name="InstallGame" Content="Скачать игру в папку лаунчера" Margin="0,8,0,0" HorizontalAlignment="Left"/>
+        <ScrollViewer x:Name="PageFiles" Style="{DynamicResource Page}" Visibility="Collapsed">
+          <Grid Margin="{DynamicResource PagePad}">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="40"/><ColumnDefinition Width="{DynamicResource SideWidth}"/></Grid.ColumnDefinitions>
+            <StackPanel Margin="0,20,0,20">
+              <TextBlock Text="Папка с игрой" Style="{DynamicResource Heading}"/>
+              <DockPanel Margin="0,0,0,22">
+                <Button x:Name="Browse" Content="Выбрать" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                <TextBox x:Name="Folder" IsReadOnly="True" AutomationProperties.Name="Папка с игрой"/>
+              </DockPanel>
+              <TextBlock Text="Состояние файлов" Style="{DynamicResource Heading}" Margin="0,0,0,2"/>
+              <TextBlock x:Name="FilesState" Style="{DynamicResource Note}" Margin="0,0,0,10" AutomationProperties.LiveSetting="Polite"/>
+                <Border Style="{DynamicResource Row}">
+                  <DockPanel>
+                    <Button x:Name="CheckFiles" Content="Проверить" DockPanel.Dock="Right" Margin="20,0,0,0" MinWidth="112" VerticalAlignment="Center" AutomationProperties.Name="Проверить файлы игры"/>
+                    <StackPanel VerticalAlignment="Center"><TextBlock Text="Проверить файлы" TextWrapping="Wrap"/><TextBlock Text="Сверить с официальным списком, ничего не меняя" Style="{DynamicResource Note}"/></StackPanel>
+                  </DockPanel>
+                </Border>
+                <Border Style="{DynamicResource Row}">
+                  <DockPanel>
+                    <Button x:Name="RepairGame" Content="Починить" DockPanel.Dock="Right" Margin="20,0,0,0" MinWidth="112" VerticalAlignment="Center" AutomationProperties.Name="Починить игру"/>
+                    <StackPanel VerticalAlignment="Center"><TextBlock Text="Починить игру" TextWrapping="Wrap"/><TextBlock Text="Скачать заново только повреждённые и недостающие файлы. Скрипты и настройки не изменятся" Style="{DynamicResource Note}"/></StackPanel>
+                  </DockPanel>
+                </Border>
+                <Border Style="{DynamicResource Row}" Visibility="{Binding Visibility, ElementName=UpdateGame}">
+                  <DockPanel>
+                    <Button x:Name="UpdateGame" Content="Обновить" DockPanel.Dock="Right" Margin="20,0,0,0" MinWidth="112" VerticalAlignment="Center" AutomationProperties.Name="Обновить игру"/>
+                    <StackPanel VerticalAlignment="Center"><TextBlock Text="Обновить игру" TextWrapping="Wrap"/><TextBlock Text="Докачать изменившиеся файлы портативной игры" Style="{DynamicResource Note}"/></StackPanel>
+                  </DockPanel>
+                </Border>
+                <Border Style="{DynamicResource Row}">
+                  <DockPanel>
+                    <Button x:Name="ResetGame" Content="Сбросить" DockPanel.Dock="Right" Margin="20,0,0,0" MinWidth="112" VerticalAlignment="Center" AutomationProperties.Name="Сбросить игру"/>
+                    <StackPanel VerticalAlignment="Center"><TextBlock Text="Сбросить игру" TextWrapping="Wrap"/><TextBlock Text="Вернуть чистую игру без MoonLoader, скриптов и модов. Сначала покажет, что изменится" Style="{DynamicResource Note}"/></StackPanel>
+                  </DockPanel>
+                </Border>
+                <Border Style="{DynamicResource Row}">
+                  <DockPanel>
+                    <Button x:Name="CheckPc" Content="Проверить" DockPanel.Dock="Right" Margin="20,0,0,0" MinWidth="112" VerticalAlignment="Center" AutomationProperties.Name="Проверить компьютер"/>
+                    <StackPanel VerticalAlignment="Center"><TextBlock Text="Проверить компьютер" TextWrapping="Wrap"/><TextBlock Text="Хватает ли места, стоят ли компоненты Windows и не мешает ли антивирус" Style="{DynamicResource Note}"/></StackPanel>
+                  </DockPanel>
+                </Border>
             </StackPanel>
-            <TextBlock Text="Резервный CDN" Style="{DynamicResource Caption}"/>
-            <CheckBox x:Name="OmitCdn" Content="Не задавать, пусть решает игра"/>
-            <UniformGrid x:Name="CdnKinds" Columns="3"/>
-            <TextBlock Text="Включите, если игра не может загрузить свои данные" Style="{DynamicResource Note}" Margin="0,3,0,4"/>
-          </StackPanel>
+            <StackPanel Grid.Column="2" Margin="0,20,0,20">
+              <TextBlock Text="Портативный режим" Style="{DynamicResource Heading}" Margin="0,0,0,4"/>
+              <TextBlock x:Name="PortableState" Style="{DynamicResource Note}"/>
+              <StackPanel x:Name="InstallPanel" Visibility="Collapsed">
+                <CheckBox x:Name="WithMoonLoader" VerticalContentAlignment="Top" Margin="0,12,0,0"><TextBlock x:Name="WithMoonLoaderText" TextWrapping="Wrap"/></CheckBox>
+                <Button x:Name="InstallGame" Margin="0,12,0,0" Padding="12,7" HorizontalAlignment="Left" AutomationProperties.Name="Скачать игру в папку лаунчера"><TextBlock Text="Скачать игру в папку лаунчера" TextWrapping="Wrap" TextAlignment="Center"/></Button>
+              </StackPanel>
+              <TextBlock Text="Резервный CDN" Style="{DynamicResource Heading}" Margin="0,26,0,4"/>
+              <TextBlock Text="Запасные адреса загрузки. Включите, если игра не может загрузить свои данные" Style="{DynamicResource Note}" Margin="0,0,0,6"/>
+              <CheckBox x:Name="OmitCdn" VerticalContentAlignment="Top"><TextBlock Text="Не задавать, пусть решает игра" TextWrapping="Wrap"/></CheckBox>
+              <StackPanel x:Name="CdnKinds"/>
+            </StackPanel>
+          </Grid>
         </ScrollViewer>
 
         <!-- Лаунчер -->
-        <ScrollViewer x:Name="PageLauncher" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="0,0,10,0" Focusable="False">
-          <StackPanel>
-            <TextBlock Text="Лаунчер" Style="{DynamicResource Heading}"/>
-            <TextBlock Text="Оформление" Style="{DynamicResource Caption}" Margin="0,0,0,7"/>
-            <UniformGrid x:Name="PaletteChoices" Columns="4" Margin="0,0,-8,0"/>
-            <DockPanel Margin="0,4,0,0">
-              <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                <RadioButton x:Name="DarkLook" GroupName="light" Content="Тёмная"/>
-                <RadioButton x:Name="LightLook" GroupName="light" Content="Светлая" Margin="0"/>
+        <ScrollViewer x:Name="PageLauncher" Style="{DynamicResource Page}" Visibility="Collapsed">
+          <Grid Margin="{DynamicResource PagePad}">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="40"/><ColumnDefinition Width="{DynamicResource SideWidth}"/></Grid.ColumnDefinitions>
+            <StackPanel Margin="0,20,0,20">
+              <TextBlock Text="Палитра" Style="{DynamicResource Heading}" Margin="0,0,0,12"/>
+              <UniformGrid x:Name="PaletteChoices" Columns="5" Margin="0,0,-12,0"/>
+              <TextBlock x:Name="PaletteHint" Style="{DynamicResource Note}" Margin="0,8,0,0"/>
+              <StackPanel Orientation="Horizontal" Margin="0,8,0,20">
+                <TextBlock Text="Свой цвет:" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <StackPanel x:Name="Accents" Orientation="Horizontal"/>
               </StackPanel>
-              <StackPanel x:Name="Accents" Orientation="Horizontal" VerticalAlignment="Center"/>
-            </DockPanel>
-            <CheckBox x:Name="Animation" Margin="0,10,0,0" Content="Плавная анимация"/>
-            <TextBlock Text="Останавливается, пока идёт игра или окно свёрнуто. Если анимация выключена в Windows, её не будет и здесь." Style="{DynamicResource Note}" Margin="44,0,0,0"/>
-            <TextBlock Text="Обновления" Style="{DynamicResource Caption}"/>
-            <CheckBox x:Name="CheckUpdates" Content="Проверять обновления при запуске" ToolTip="Обновления игры и самого лаунчера. Без вашего согласия ничего не ставится"/>
-            <Button x:Name="CheckLauncher" Content="Проверить обновления лаунчера" Margin="0,6,0,0" HorizontalAlignment="Left"/>
-            <TextBlock Text="Во время игры" Style="{DynamicResource Caption}"/>
-            <CheckBox x:Name="CloseAfterStart" Content="Закрывать после запуска игры"/>
-            <CheckBox x:Name="KeepWindow" Content="Не сворачивать игру" ToolTip="Свернувшаяся игра вернётся позади других окон, и предпросмотр на панели задач останется живым"/>
-            <TextBlock Text="Работает, пока открыт лаунчер. Игра нагружает видеокарту и в фоне." Style="{DynamicResource Note}" Margin="44,0,0,0"/>
-            <TextBlock Text="Сброс" Style="{DynamicResource Caption}"/>
-            <Button x:Name="ResetSettings" Content="Сбросить настройки лаунчера" HorizontalAlignment="Left"/>
-            <TextBlock Text="Удалит ники, избранное и все настройки лаунчера. Игру не затронет." Style="{DynamicResource Note}" Margin="0,6,0,4"/>
-          </StackPanel>
+              <TextBlock Text="Небо в шапке" Style="{DynamicResource Heading}" Margin="0,0,0,12"/>
+              <UniformGrid x:Name="SkyChoices" Columns="5" Margin="0,0,-12,0"/>
+              <TextBlock x:Name="SkyHint" Style="{DynamicResource Note}" Margin="0,8,0,0"/>
+              <CheckBox x:Name="Animation" VerticalContentAlignment="Top" Margin="0,12,0,20" AutomationProperties.Name="Плавная анимация">
+                <StackPanel><TextBlock Text="Плавная анимация"/><TextBlock Text="Останавливается, пока идёт игра или окно свёрнуто. Если анимация выключена в Windows, её не будет и здесь" Style="{DynamicResource Note}"/></StackPanel>
+              </CheckBox>
+              <TextBlock Text="Во время игры" Style="{DynamicResource Heading}" Margin="0,0,0,4"/>
+              <CheckBox x:Name="CloseAfterStart" Content="Закрывать лаунчер после запуска игры"/>
+              <CheckBox x:Name="KeepWindow" VerticalContentAlignment="Top" AutomationProperties.Name="Не сворачивать игру" ToolTip="Свернувшаяся игра вернётся позади других окон, и предпросмотр на панели задач останется живым">
+                <StackPanel><TextBlock Text="Не сворачивать игру"/><TextBlock Text="Работает, пока открыт лаунчер. Игра нагружает видеокарту и в фоне" Style="{DynamicResource Note}"/></StackPanel>
+              </CheckBox>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Margin="0,20,0,20">
+              <TextBlock Text="Тема" Style="{DynamicResource Heading}"/>
+              <Border Style="{DynamicResource Choice}">
+                <UniformGrid Columns="2"><RadioButton x:Name="DarkLook" GroupName="light" Content="Тёмная"/><RadioButton x:Name="LightLook" GroupName="light" Content="Светлая"/></UniformGrid>
+              </Border>
+              <TextBlock Text="Язык" Style="{DynamicResource Heading}" Margin="0,24,0,8"/>
+              <Border Style="{DynamicResource Choice}">
+                <UniformGrid Columns="2"><RadioButton x:Name="Russian" GroupName="language" Content="Русский"/><RadioButton x:Name="English" GroupName="language" Content="English"/></UniformGrid>
+              </Border>
+              <TextBlock Text="Обновления" Style="{DynamicResource Heading}" Margin="0,24,0,4"/>
+              <TextBlock x:Name="LauncherVersion" Style="{DynamicResource Note}"/>
+              <CheckBox x:Name="CheckUpdates" VerticalContentAlignment="Top" Margin="0,8" AutomationProperties.Name="Проверять обновления при запуске" ToolTip="Обновления игры и самого лаунчера. Без вашего согласия ничего не ставится"><TextBlock Text="Проверять обновления при запуске" TextWrapping="Wrap"/></CheckBox>
+              <Button x:Name="CheckLauncher" Style="{DynamicResource Iconed}" Content="Проверить сейчас" Tag="M20 11A8 8 0 1 0 17.7 17 M20 5V11H14" HorizontalAlignment="Left" AutomationProperties.Name="Проверить обновления лаунчера"/>
+              <TextBlock Text="Сброс" Style="{DynamicResource Heading}" Margin="0,26,0,4"/>
+              <TextBlock Text="Удалит ники, избранное и все настройки лаунчера. Игру не затронет" Style="{DynamicResource Note}" Margin="0,0,0,10"/>
+              <Button x:Name="ResetSettings" Content="Сбросить настройки" HorizontalAlignment="Left" AutomationProperties.Name="Сбросить настройки лаунчера"/>
+            </StackPanel>
+          </Grid>
         </ScrollViewer>
       </Grid>
     </DockPanel>
 
-    <!-- Строка состояния -->
-    <Border Grid.Row="1" Grid.ColumnSpan="2" Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="18,9">
+    <!-- Что лаунчер сделал или делает. Само исчезает, кроме ошибок и долгой работы, см. Say в BandView.cs -->
+    <Border x:Name="Toast" Grid.Row="1" Background="{DynamicResource Ink}" CornerRadius="10" Padding="14,8" Margin="28,0,28,16" MaxWidth="820" HorizontalAlignment="Center" VerticalAlignment="Bottom" Visibility="Collapsed">
       <DockPanel>
-        <Button x:Name="StopUpdate" Content="Остановить" DockPanel.Dock="Right" Margin="12,0,0,0" Visibility="Collapsed"/>
-        <TextBlock x:Name="Status" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+        <Button x:Name="HideStatus" DockPanel.Dock="Right" Style="{DynamicResource OnToast}" Margin="10,0,-6,0" VerticalAlignment="Center" ToolTip="Скрыть" AutomationProperties.Name="Скрыть сообщение"><Path Style="{DynamicResource Icon}" Data="M6 6L18 18 M18 6L6 18"/></Button>
+        <Button x:Name="StopUpdate" DockPanel.Dock="Right" Style="{DynamicResource Main}" Content="Остановить" Margin="14,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+        <TextBlock x:Name="Status" Foreground="{DynamicResource Bg}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
       </DockPanel>
-    </Border>
-
-    <!-- Панель запуска. Фон рисует LookView.cs, текст на нём всегда белый -->
-    <Border x:Name="Side" Grid.Column="2" Grid.RowSpan="2" TextElement.Foreground="White">
-      <Grid x:Name="SideArt">
-        <DockPanel Margin="18,18">
-          <StackPanel x:Name="Chosen" DockPanel.Dock="Top">
-            <TextBlock x:Name="ChosenNumber" FontSize="13"/>
-            <TextBlock x:Name="ChosenName" FontSize="30" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,8"/>
-            <TextBlock x:Name="ChosenBuild" FontSize="13" TextTrimming="CharacterEllipsis" Margin="0,-4,0,8" Visibility="Collapsed"/>
-            <StackPanel x:Name="ChosenState">
-              <ProgressBar Value="{Binding Online, Mode=OneWay}" Maximum="{Binding MaxPlayers, Mode=OneWay}" Height="5" AutomationProperties.Name="Занято на сервере">
-                <ProgressBar.Template>
-                  <ControlTemplate TargetType="ProgressBar">
-                    <Grid>
-                      <Border x:Name="PART_Track" Background="#55000000" CornerRadius="2.5"/>
-                      <Border x:Name="PART_Indicator" Background="White" CornerRadius="2.5" HorizontalAlignment="Left"/>
-                    </Grid>
-                  </ControlTemplate>
-                </ProgressBar.Template>
-              </ProgressBar>
-              <DockPanel Margin="0,7,0,0">
-                <TextBlock Text="{Binding PingText}" ToolTip="{Binding PingHint}" FontSize="13" DockPanel.Dock="Right"/>
-                <TextBlock FontSize="13" TextTrimming="CharacterEllipsis"><Run Text="{Binding OnlineText, Mode=OneWay}"/> <Run Text="{Binding QueueText, Mode=OneWay}" FontWeight="SemiBold"/></TextBlock>
-              </DockPanel>
-            </StackPanel>
-          </StackPanel>
-          <StackPanel DockPanel.Dock="Top" Margin="0,16,0,0">
-            <TextBlock Text="Ник" FontWeight="SemiBold" Margin="0,0,0,6"/>
-            <TextBox x:Name="Nick" Style="{DynamicResource GlassBox}" MaxLength="20" AutomationProperties.Name="Ник"/>
-            <Border x:Name="NickError" Background="#CC101418" CornerRadius="6" Padding="8,5" Margin="0,6,0,0" Visibility="Collapsed">
-              <TextBlock Text="3–20 символов: латинские буквы, цифры и _" Foreground="#FFB4A8" FontSize="13" TextWrapping="Wrap"/>
-            </Border>
-            <ScrollViewer MaxHeight="100" VerticalScrollBarVisibility="Auto" Margin="0,7,0,0" Focusable="False">
-              <WrapPanel x:Name="SavedNicks"/>
-            </ScrollViewer>
-          </StackPanel>
-          <StackPanel VerticalAlignment="Bottom">
-            <Border x:Name="PreloadNote" Background="#CC101418" CornerRadius="6" Padding="8,5" Margin="0,0,0,8" Visibility="Collapsed">
-              <TextBlock Text="Включена загрузка своих DLL" Foreground="#FFB4A8" FontSize="13" TextWrapping="Wrap"/>
-            </Border>
-            <Button x:Name="Play" Style="{DynamicResource Glass}" Background="White" Foreground="#14181C" FontSize="17" FontWeight="SemiBold" Padding="10,13" IsDefault="True"/>
-            <Grid Margin="0,8,0,0">
-              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
-              <Button x:Name="MakeShortcut" Style="{DynamicResource Glass}" Content="Ярлык" ToolTip="Создать на рабочем столе ярлык, который сразу запускает игру на этом сервере" AutomationProperties.Name="Создать ярлык"/>
-              <Button x:Name="CopyCommand" Grid.Column="2" Style="{DynamicResource Glass}" Content="Команда" ToolTip="Скопировать команду запуска" AutomationProperties.Name="Копировать команду"/>
-            </Grid>
-          </StackPanel>
-        </DockPanel>
-      </Grid>
     </Border>
   </Grid>
 </Window>

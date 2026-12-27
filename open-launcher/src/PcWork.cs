@@ -43,7 +43,7 @@ namespace OpenLauncher
             if (manual) { Get<Button>("CheckPc").IsEnabled = false; Say(L.T("Проверяю компьютер...")); }
             List<PcFinding> found = null;
             try { found = await Task.Run(() => LookAtPc(game)); }
-            catch (Exception e) { if (manual) Say(L.T("Проверить компьютер не удалось: {0}.", Reason(e))); }
+            catch (Exception e) { if (manual) Fail(L.T("Проверить компьютер не удалось: {0}.", Reason(e))); }
             if (manual) Get<Button>("CheckPc").IsEnabled = true;
             if (found == null || discarded || number != pcChecks || switching) return;
             pc = found;

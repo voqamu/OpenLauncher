@@ -1,79 +1,209 @@
-<!-- Общие стили всех окон. Цвета здесь только начальные, их меняет LookView.cs, поэтому везде DynamicResource. -->
+<!-- Общие стили всех окон. Кисти (Bg, Ink, Accent...) добавляет и меняет LookView.cs по цветам из Palette.cs, поэтому везде DynamicResource. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Bahnschrift есть в Windows 10 и 11: им набраны названия, заголовки и числа -->
+  <FontFamily x:Key="Display">Bahnschrift, Segoe UI Semibold, Segoe UI</FontFamily>
+  <!-- Поля разделов и ширина боковой колонки. На узком окне их уменьшает BandView.cs -->
+  <Thickness x:Key="PagePad">28,0,28,0</Thickness>
+  <GridLength x:Key="SideWidth">288</GridLength>
+  <GridLength x:Key="ColumnGap">32</GridLength>
+
   <Style x:Key="Focus">
     <Setter Property="Control.Template">
-      <Setter.Value><ControlTemplate><Border BorderBrush="{DynamicResource Accent}" BorderThickness="2" CornerRadius="8" Margin="-2"/></ControlTemplate></Setter.Value>
+      <Setter.Value><ControlTemplate><Border BorderBrush="{DynamicResource Accent}" BorderThickness="2" CornerRadius="9" Margin="-3"/></ControlTemplate></Setter.Value>
     </Setter>
   </Style>
-  <!-- На цветной панели цвет оформления может слиться с фоном, поэтому рамка белая -->
+  <!-- В шапке цвет оформления может слиться с пейзажем, поэтому рамка белая -->
   <Style x:Key="FocusWhite">
     <Setter Property="Control.Template">
-      <Setter.Value><ControlTemplate><Border BorderBrush="White" BorderThickness="2" CornerRadius="9" Margin="-3"/></ControlTemplate></Setter.Value>
+      <Setter.Value><ControlTemplate><Border BorderBrush="White" BorderThickness="2" CornerRadius="8" Margin="-2"/></ControlTemplate></Setter.Value>
     </Setter>
   </Style>
 
-  <Style TargetType="Button">
-    <Setter Property="Background" Value="{DynamicResource Field}"/>
-    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-    <Setter Property="Padding" Value="12,7"/>
-    <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus}"/>
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="Button">
-          <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
-            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-          </Border>
-          <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.85"/></Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.4"/></Trigger>
-          </ControlTemplate.Triggers>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
+  <!-- Значок: контур 24 на 24, на экране 18. Цвет берёт у кнопки -->
+  <Style x:Key="Icon" TargetType="Path">
+    <Setter Property="Width" Value="24"/>
+    <Setter Property="Height" Value="24"/>
+    <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}"/>
+    <Setter Property="StrokeThickness" Value="1.8"/>
+    <Setter Property="StrokeStartLineCap" Value="Round"/>
+    <Setter Property="StrokeEndLineCap" Value="Round"/>
+    <Setter Property="StrokeLineJoin" Value="Round"/>
+    <Setter Property="LayoutTransform"><Setter.Value><ScaleTransform ScaleX="0.75" ScaleY="0.75"/></Setter.Value></Setter>
   </Style>
+
+  <!-- Обычная кнопка -->
+  <Style TargetType="Button">
+    <Setter Property="Background" Value="{DynamicResource Control}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Padding" Value="16,7"/>
+    <Setter Property="MinHeight" Value="36"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus}"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+          <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+          </Border>
+        </ControlTemplate></Setter.Value></Setter>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource ControlHover}"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+    </Style.Triggers>
+  </Style>
+  <!-- Самое нужное сейчас: одна на раздел или вопрос -->
   <Style x:Key="Main" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
     <Setter Property="Background" Value="{DynamicResource Accent}"/>
     <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource AccentHover}"/></Trigger>
+    </Style.Triggers>
   </Style>
-  <Style x:Key="Glass" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-    <Setter Property="Background" Value="#D9101418"/>
-    <Setter Property="Foreground" Value="White"/>
+  <!-- То, что трудно вернуть -->
+  <Style x:Key="Risky" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource Danger}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Danger}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource DangerSoft}"/></Trigger>
+    </Style.Triggers>
+  </Style>
+  <!-- Тихая: действия над списком и в строках -->
+  <Style x:Key="Quiet" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="Padding" Value="10,5"/>
+    <Setter Property="MinHeight" Value="32"/>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Control}"/></Trigger>
+    </Style.Triggers>
+  </Style>
+  <!-- Кнопка из одного значка. Обязательно имя для экранного диктора и подсказка -->
+  <Style x:Key="IconOnly" TargetType="Button" BasedOn="{StaticResource Quiet}">
+    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    <Setter Property="Padding" Value="7"/>
+    <Setter Property="Width" Value="32"/>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Trigger>
+    </Style.Triggers>
+  </Style>
+  <!-- Крестик в строке результата: она светлая в тёмной теме и тёмная в светлой -->
+  <Style x:Key="OnToast" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource Bg}"/>
+    <Setter Property="Padding" Value="5"/>
+    <Setter Property="MinHeight" Value="28"/>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#40808080"/></Trigger>
+    </Style.Triggers>
+  </Style>
+  <!-- Кнопка со значком перед надписью. Контур значка лежит в Tag -->
+  <ControlTemplate x:Key="IconAndText" TargetType="Button">
+    <Border Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center">
+        <Path Style="{DynamicResource Icon}" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Margin="0,2,11,0" VerticalAlignment="Center"/>
+        <ContentPresenter VerticalAlignment="Center"/>
+      </StackPanel>
+    </Border>
+  </ControlTemplate>
+  <Style x:Key="Iconed" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Padding" Value="14,7,16,7"/>
+    <Setter Property="Template" Value="{StaticResource IconAndText}"/>
+  </Style>
+  <Style x:Key="QuietIconed" TargetType="Button" BasedOn="{StaticResource Quiet}">
+    <Setter Property="Template" Value="{StaticResource IconAndText}"/>
+  </Style>
+
+  <!-- «Играть». Цвет одинаковый в тёмной и светлой теме, потому что кнопка лежит на шапке.
+       Пока не хватает ника или сервера, кнопка неяркая, но нажимается: подскажет, что заполнить -->
+  <Style x:Key="PlayButton" TargetType="Button">
+    <Setter Property="Background" Value="{DynamicResource Play}"/>
+    <Setter Property="Foreground" Value="{DynamicResource OnPlay}"/>
+    <Setter Property="FontFamily" Value="{DynamicResource Display}"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="FocusVisualStyle" Value="{DynamicResource FocusWhite}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border Background="{TemplateBinding Background}" CornerRadius="8">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+              <Path Fill="{TemplateBinding Foreground}" Data="M1 1.6C1 .8 1.9 .3 2.6 .7L13 7.1C13.7 7.5 13.7 8.5 13 8.9L2.6 15.3C1.9 15.7 1 15.2 1 14.4Z" Margin="0,0,11,0" VerticalAlignment="Center"/>
+              <ContentPresenter VerticalAlignment="Center"/>
+            </StackPanel>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource PlayHover}"/></Trigger>
+      <Trigger Property="Tag" Value="wait"><Setter Property="Background" Value="#30FFFFFF"/><Setter Property="Foreground" Value="White"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Background" Value="#30FFFFFF"/><Setter Property="Foreground" Value="White"/><Setter Property="Opacity" Value="0.7"/></Trigger>
+    </Style.Triggers>
+  </Style>
+  <!-- Кнопка на тёмной подложке или прямо на шапке -->
+  <Style x:Key="OnBand" TargetType="Button">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="White"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Padding" Value="6,4"/>
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource FocusWhite}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button"><Border Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center"/></Border></ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#2EFFFFFF"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="OnBandIconed" TargetType="Button" BasedOn="{StaticResource OnBand}">
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="Template" Value="{StaticResource IconAndText}"/>
+  </Style>
+  <!-- Пункт меню под ником -->
+  <Style x:Key="MenuRow" TargetType="Button" BasedOn="{StaticResource QuietIconed}">
+    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="MinHeight" Value="36"/>
+    <Setter Property="HorizontalContentAlignment" Value="Left"/>
   </Style>
 
   <Style TargetType="TextBox">
     <Setter Property="Background" Value="{DynamicResource Field}"/>
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
     <Setter Property="CaretBrush" Value="{DynamicResource Ink}"/>
-    <Setter Property="BorderBrush" Value="Transparent"/>
-    <Setter Property="Padding" Value="8,7"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
+    <Setter Property="Padding" Value="9,6"/>
+    <Setter Property="MinHeight" Value="36"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TextBox">
-          <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="7">
-            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
-          </Border>
+          <Grid>
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8">
+              <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
+            </Border>
+            <Border x:Name="ring" BorderBrush="{DynamicResource Accent}" BorderThickness="2" CornerRadius="8" Visibility="Collapsed" IsHitTestVisible="False"/>
+          </Grid>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ring" Property="Visibility" Value="Visible"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
   </Style>
-  <Style x:Key="GlassBox" TargetType="TextBox">
-    <Setter Property="Background" Value="#66000000"/>
+  <!-- Ник в шапке -->
+  <Style x:Key="BandBox" TargetType="TextBox">
     <Setter Property="Foreground" Value="White"/>
     <Setter Property="CaretBrush" Value="White"/>
-    <Setter Property="Padding" Value="8,7"/>
+    <Setter Property="FontSize" Value="16"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TextBox">
-          <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="7">
-            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
-          </Border>
+          <Border x:Name="b" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" CornerRadius="8"><ScrollViewer x:Name="PART_ContentHost" Margin="8,18,0,4" VerticalAlignment="Center"/></Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="White"/></Trigger>
           </ControlTemplate.Triggers>
@@ -82,19 +212,21 @@
     </Setter>
   </Style>
 
+  <!-- Переключатель. У строк с пояснением он стоит вровень с названием -->
   <Style TargetType="CheckBox">
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="Margin" Value="0,5"/>
+    <Setter Property="Margin" Value="0,6"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="CheckBox">
           <DockPanel Background="Transparent">
-            <Border x:Name="track" Width="34" Height="18" CornerRadius="9" Background="{DynamicResource Off}" DockPanel.Dock="Left" VerticalAlignment="Center">
-              <Ellipse x:Name="dot" Width="12" Height="12" Fill="White" HorizontalAlignment="Left" Margin="3,0"/>
+            <Border x:Name="track" Width="36" Height="20" CornerRadius="10" Background="{DynamicResource SwitchOff}" DockPanel.Dock="Left" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+              <Ellipse x:Name="dot" Width="14" Height="14" Fill="White" HorizontalAlignment="Left" Margin="3,0"/>
             </Border>
-            <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center"/>
+            <ContentPresenter x:Name="text" Margin="12,0,0,0" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
           </DockPanel>
           <ControlTemplate.Triggers>
             <Trigger Property="IsChecked" Value="True">
@@ -102,139 +234,210 @@
               <Setter TargetName="dot" Property="HorizontalAlignment" Value="Right"/>
               <Setter TargetName="dot" Property="Fill" Value="{DynamicResource OnAccent}"/>
             </Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="track" Property="Opacity" Value="0.45"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
   </Style>
 
-  <!-- Кнопки-переключатели: проект, память, тема -->
+  <!-- Выбор одного из нескольких. Варианты лежат в общей подложке Choice -->
+  <Style x:Key="Choice" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource Raised}"/>
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="Padding" Value="3"/>
+  </Style>
   <Style TargetType="RadioButton">
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="FontSize" Value="13"/>
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="Margin" Value="0,0,6,0"/>
     <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="RadioButton">
-          <Border x:Name="b" Background="{DynamicResource Field}" CornerRadius="7" Padding="13,7">
-            <ContentPresenter HorizontalAlignment="Center"/>
-          </Border>
+          <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="6" Padding="8,0" MinHeight="30"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource FieldHover}"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Control}"/></Trigger>
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="b" Property="Background" Value="{DynamicResource Accent}"/>
               <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+              <Setter Property="FontWeight" Value="SemiBold"/>
             </Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
   </Style>
-
-  <!-- Пункт меню слева. Значок рисуется по линиям из Tag -->
-  <Style x:Key="Nav" TargetType="RadioButton">
-    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+  <!-- То же в шапке: Arizona и Rodina -->
+  <Style x:Key="BandChoice" TargetType="RadioButton">
+    <Setter Property="Foreground" Value="White"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="Padding" Value="10,0"/>
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="Margin" Value="0,0,0,4"/>
-    <Setter Property="GroupName" Value="section"/>
-    <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus}"/>
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource FocusWhite}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="RadioButton">
-          <Border x:Name="b" Background="Transparent" CornerRadius="7" Padding="10,9">
-            <DockPanel>
-              <Viewbox Width="18" Height="18" DockPanel.Dock="Left" Margin="0,0,11,0">
-                <Canvas Width="24" Height="24">
-                  <Path x:Name="icon" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                </Canvas>
-              </Viewbox>
-              <ContentPresenter VerticalAlignment="Center"/>
-            </DockPanel>
-          </Border>
+          <Border x:Name="b" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}" Height="28"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Trigger>
-            <Trigger Property="IsChecked" Value="True">
-              <Setter TargetName="b" Property="Background" Value="{DynamicResource RailSelected}"/>
-              <Setter TargetName="icon" Property="Stroke" Value="{DynamicResource Accent}"/>
-              <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-              <Setter Property="FontWeight" Value="SemiBold"/>
-            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#2EFFFFFF"/></Trigger>
+            <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="White"/><Setter Property="Foreground" Value="#182023"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
   </Style>
-
-  <!-- Палитра: полоска с её цветами и подпись -->
+  <!-- Вкладка. Tag это метка: число или «!», если в разделе что-то не так -->
+  <Style x:Key="Tab" TargetType="RadioButton">
+    <Setter Property="Foreground" Value="White"/>
+    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="GroupName" Value="section"/>
+    <Setter Property="Padding" Value="9,0"/>
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource FocusWhite}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <Grid Height="40" Background="Transparent">
+            <StackPanel Orientation="Horizontal" Height="20" Margin="{TemplateBinding Padding}" VerticalAlignment="Center">
+              <Grid>
+                <!-- Невидимая полужирная копия держит ширину: при выборе вкладки соседние не сдвигаются -->
+                <TextBlock Text="{TemplateBinding Content}" FontWeight="SemiBold" Opacity="0"/>
+                <ContentPresenter HorizontalAlignment="Center"/>
+              </Grid>
+              <Border x:Name="mark" Background="#F1B44C" CornerRadius="9" MinWidth="18" Height="18" Margin="6,0,0,0" Padding="5,0">
+                <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Foreground="#2A1C04" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+            </StackPanel>
+            <Border x:Name="line" Height="3" CornerRadius="1.5" Background="White" VerticalAlignment="Bottom" Margin="{TemplateBinding Padding}" Visibility="Hidden"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="line" Property="Visibility" Value="Visible"/><Setter TargetName="line" Property="Opacity" Value="0.4"/></Trigger>
+            <Trigger Property="IsChecked" Value="True"><Setter TargetName="line" Property="Visibility" Value="Visible"/><Setter TargetName="line" Property="Opacity" Value="1"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
+            <Trigger Property="Tag" Value="{x:Null}"><Setter TargetName="mark" Property="Visibility" Value="Collapsed"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <!-- Палитра или небо: картинка и подпись под ней -->
   <Style x:Key="Swatch" TargetType="RadioButton">
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="FontSize" Value="13"/>
-    <Setter Property="GroupName" Value="palette"/>
-    <Setter Property="Margin" Value="0,0,8,8"/>
+    <Setter Property="Margin" Value="0,0,12,0"/>
     <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="RadioButton">
-          <Border x:Name="b" Background="{DynamicResource Field}" CornerRadius="9" Padding="3" BorderThickness="2" BorderBrush="Transparent">
-            <StackPanel>
-              <Border Height="40" CornerRadius="5" Background="{TemplateBinding Background}"/>
-              <ContentPresenter Margin="6,5" HorizontalAlignment="Left"/>
-            </StackPanel>
-          </Border>
+          <StackPanel Background="Transparent">
+            <Border x:Name="ring" BorderThickness="2" BorderBrush="Transparent" CornerRadius="10" Padding="2" Margin="-4,-4,-4,0"><Border Height="56" CornerRadius="7" Background="{TemplateBinding Background}"/></Border>
+            <ContentPresenter Margin="0,4,0,0" HorizontalAlignment="Left"/>
+          </StackPanel>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource FieldHover}"/></Trigger>
-            <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ring" Property="BorderBrush" Value="{DynamicResource Edge}"/></Trigger>
+            <Trigger Property="IsChecked" Value="True"><Setter TargetName="ring" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <!-- Один из своих цветов -->
+  <Style x:Key="ColorDot" TargetType="Button">
+    <Setter Property="Width" Value="28"/>
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="Margin" Value="0,0,8,0"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="ring" BorderThickness="2" BorderBrush="Transparent" CornerRadius="14" Padding="2"><Border Background="{TemplateBinding Background}" CornerRadius="10"/></Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ring" Property="BorderBrush" Value="{DynamicResource Edge}"/></Trigger>
+            <Trigger Property="Tag" Value="chosen"><Setter TargetName="ring" Property="BorderBrush" Value="{DynamicResource Ink}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
   </Style>
 
+  <!-- Прокрутка лежит поверх бокового поля, поэтому содержимое не сдвигается, когда она появляется -->
   <Style TargetType="ScrollBar">
-    <Setter Property="Width" Value="8"/>
-    <Setter Property="MinWidth" Value="8"/>
+    <Setter Property="Width" Value="10"/>
+    <Setter Property="MinWidth" Value="10"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ScrollBar">
           <Track x:Name="PART_Track" IsDirectionReversed="True">
             <Track.Thumb>
-              <Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="{DynamicResource Off}" CornerRadius="4"/></ControlTemplate></Thumb.Template></Thumb>
+              <Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent" Padding="2"><Border Background="{DynamicResource SwitchOff}" CornerRadius="3"/></Border></ControlTemplate></Thumb.Template></Thumb>
             </Track.Thumb>
           </Track>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
   </Style>
+  <Style x:Key="Page" TargetType="ScrollViewer">
+    <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ScrollViewer">
+          <Grid>
+            <ScrollContentPresenter/>
+            <ScrollBar x:Name="PART_VerticalScrollBar" HorizontalAlignment="Right" Margin="0,4,4,4" Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}" Value="{Binding VerticalOffset, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}" Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/>
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 
   <Style TargetType="ToolTip">
-    <Setter Property="Background" Value="{DynamicResource Panel}"/>
+    <Setter Property="Background" Value="{DynamicResource Popup}"/>
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
+    <Setter Property="Padding" Value="10,6"/>
   </Style>
 
   <Style x:Key="Heading" TargetType="TextBlock">
-    <Setter Property="FontSize" Value="20"/>
+    <Setter Property="FontFamily" Value="{DynamicResource Display}"/>
+    <Setter Property="FontSize" Value="19"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="Margin" Value="0,0,0,10"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+    <Setter Property="Margin" Value="0,0,0,8"/>
   </Style>
-  <Style x:Key="Caption" TargetType="TextBlock">
+  <Style x:Key="Strong" TargetType="TextBlock">
     <Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="Margin" Value="0,18,0,7"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
   <Style x:Key="Note" TargetType="TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
     <Setter Property="FontSize" Value="13"/>
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
-  <Style x:Key="Bar" TargetType="Border">
-    <Setter Property="Background" Value="{DynamicResource Panel}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
-    <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="CornerRadius" Value="9"/>
-    <Setter Property="Padding" Value="14,10,14,12"/>
-    <Setter Property="Margin" Value="0,0,0,12"/>
+
+  <!-- Сообщение над разделом. Тон задают фон и значок -->
+  <Style x:Key="Notice" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource Raised}"/>
+    <Setter Property="CornerRadius" Value="12"/>
+    <Setter Property="Padding" Value="14,8,8,8"/>
+    <Setter Property="MinHeight" Value="52"/>
+  </Style>
+  <Style x:Key="NoticeWarn" TargetType="Border" BasedOn="{StaticResource Notice}"><Setter Property="Background" Value="{DynamicResource WarnSoft}"/></Style>
+  <Style x:Key="NoticeDanger" TargetType="Border" BasedOn="{StaticResource Notice}"><Setter Property="Background" Value="{DynamicResource DangerSoft}"/></Style>
+  <Style x:Key="NoticeIcon" TargetType="Path" BasedOn="{StaticResource Icon}">
+    <Setter Property="Stroke" Value="{DynamicResource Accent}"/>
+    <Setter Property="Margin" Value="0,3,16,0"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="DockPanel.Dock" Value="Left"/>
+  </Style>
+  <!-- Строка списка: линия сверху вместо отдельной плашки -->
+  <Style x:Key="Row" TargetType="Border">
+    <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+    <Setter Property="BorderThickness" Value="0,1,0,0"/>
+    <Setter Property="Padding" Value="0,10"/>
   </Style>
 </ResourceDictionary>

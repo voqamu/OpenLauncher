@@ -48,7 +48,7 @@ namespace OpenLauncher
                 Func<ResourceDictionary> look = () =>
                 {
                     var s = Settings.Load(Path.Combine(folder, "settings.json"));
-                    return LookView.LoadTheme(Palettes.Compute(s.Palette, s.LightLook, DateTime.Now.TimeOfDay.TotalHours, s.Accent, null));
+                    return LookView.LoadTheme(Palettes.Compute(s.Palette, s.LightLook, Palettes.SkyHour(s.SkyTime, DateTime.Now.TimeOfDay.TotalHours), s.Accent, null));
                 };
                 QuickStart.Play(args, folder, Portable.RegisteredDocuments(), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
                     text => AskView.Ask(null, look(), text, false),
@@ -135,21 +135,24 @@ namespace OpenLauncher
         private readonly Border updateBar, launcherBar, crashBar, nickError;
         private readonly LookView look;
         private readonly DispatcherTimer motionTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-        private bool gameRunning;
-        private readonly WrapPanel savedNicks;
+        private bool gameRunning, showingLook;
+        private string whyEmpty = L.T("Загружаю список серверов..."); // почему серверов нет, если это не из-за поиска
+        private readonly StackPanel savedNicks;
         private readonly Button play, checkFiles;
 
         public MainView(string launcherFolder)
         {
             folder = launcherFolder;
             settingsPath = Path.Combine(folder, "settings.json");
+            var known = File.Exists(settingsPath);
             settings = Settings.Load(settingsPath);
+            if (!known) settings.LookSeen = Settings.LookNow; // новому игроку не с чем сравнивать, рассказывать о новом оформлении незачем
             settings.Language = L.Language; // уже выбран в Main
             project = Project.ById(settings.Project);
 
             Window = (Window)XamlFile.Load("MainWindow.xaml");
-            Window.Resources = LookView.LoadTheme(Palettes.Compute(settings.Palette, settings.LightLook, DateTime.Now.TimeOfDay.TotalHours, settings.Accent, null));
-            look = new LookView(Window.Resources, Get<Border>("Side"), Get<Grid>("SideArt"));
+            Window.Resources = LookView.LoadTheme(Palettes.Compute(settings.Palette, settings.LightLook, Palettes.SkyHour(settings.SkyTime, DateTime.Now.TimeOfDay.TotalHours), settings.Accent, null));
+            look = new LookView(Window.Resources, Get<Border>("Band"), Get<Grid>("BandArt"));
 
             list = Get<ListBox>("Servers");
             nick = Get<TextBox>("Nick");
@@ -157,7 +160,7 @@ namespace OpenLauncher
             gameFolder = Get<TextBox>("Folder");
             status = Get<TextBlock>("Status");
             nickError = Get<Border>("NickError");
-            savedNicks = Get<WrapPanel>("SavedNicks");
+            savedNicks = Get<StackPanel>("SavedNicks");
             filesState = Get<TextBlock>("FilesState");
             filesState.Text = NotChecked;
             updateText = Get<TextBlock>("UpdateText");
@@ -180,6 +183,7 @@ namespace OpenLauncher
                 return view.Ask();
             };
 
+            WireBand();
             BuildControls();
             WireEvents();
             WireLanguage();
@@ -201,13 +205,17 @@ namespace OpenLauncher
             {
                 var item = p;
                 var r = new RadioButton { Content = p.Title, GroupName = "project", IsChecked = p == project };
+                r.SetResourceReference(FrameworkElement.StyleProperty, "BandChoice");
                 r.Checked += async (s, e) =>
                 {
                     project = item;
                     settings.Project = item.Id;
                     Save();
                     servers = new List<Server>();
+                    ShowOnline("", false);
+                    whyEmpty = L.T("Загружаю список серверов...");
                     ShowServers();
+                    if (Get<RadioButton>("NavLauncher").IsChecked == true) ShowLookChoices();
                     FindFolder(true);
                     updateBar.Visibility = Visibility.Collapsed;
                     filesState.Text = NotChecked;
@@ -222,15 +230,19 @@ namespace OpenLauncher
             foreach (var m in Launch.MemoryChoices)
             {
                 var value = m;
-                var r = new RadioButton { Content = m == 0 ? L.T("Не задавать") : m.ToString(), GroupName = "memory", IsChecked = m == settings.Memory, Margin = new Thickness(0, 0, 6, 6) };
+                var r = new RadioButton { Content = m == 0 ? L.T("Не задавать") : m.ToString(), GroupName = "memory", IsChecked = m == settings.Memory };
                 r.Checked += (s, e) => { settings.Memory = value; Save(); };
-                Get<WrapPanel>("Memory").Children.Add(r);
+                var row = Get<Grid>("Memory");
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(m == 0 ? 2.1 : 1, GridUnitType.Star) });
+                Grid.SetColumn(r, row.Children.Count);
+                row.Children.Add(r);
             }
 
             foreach (var o in GameOption.All)
             {
                 var option = o;
-                var c = new CheckBox { Content = o.Title, ToolTip = o.Hint + L.T("\nПараметр: ") + o.Flag, IsChecked = settings.IsOn(o) };
+                var c = Option(o.Title, o.Hint, L.T("Параметр: ") + o.Flag);
+                c.IsChecked = settings.IsOn(o);
                 RoutedEventHandler changed = (s, e) => { settings.Options[option.Flag] = c.IsChecked == true; Save(); };
                 if (option.Flag == Graphics.Flag)
                 {
@@ -239,7 +251,7 @@ namespace OpenLauncher
                 }
                 c.Checked += changed;
                 c.Unchecked += changed;
-                Get<Panel>("Options").Children.Add(c);
+                Get<Panel>(Array.IndexOf(SpeedOptions, o.Flag) >= 0 ? "OptionsSpeed" : Array.IndexOf(MenuOptions, o.Flag) >= 0 ? "OptionsMenu" : "OptionsLook").Children.Add(c);
                 if (option.Flag == Graphics.Flag) AddParticlesBox();
             }
 
@@ -257,30 +269,62 @@ namespace OpenLauncher
             for (var i = 0; i < Palettes.All.Length; i++)
             {
                 var id = Palettes.All[i];
-                var r = new RadioButton { Content = L.T(Palettes.Titles[i]), ToolTip = L.T(Palettes.Hints[i]), Tag = id, IsChecked = settings.Palette == id, Background = LookView.Preview(id, settings.Accent) };
+                var r = new RadioButton { Content = L.T(Palettes.Titles[i]), ToolTip = L.T(Palettes.Hints[i]), Tag = id, GroupName = "palette", IsChecked = settings.Palette == id };
                 r.SetResourceReference(FrameworkElement.StyleProperty, "Swatch");
                 r.Checked += (s, e) => { settings.Palette = id; ChangeLook(); };
                 Get<Panel>("PaletteChoices").Children.Add(r);
+            }
+            for (var i = 0; i < Palettes.Skies.Length; i++)
+            {
+                var id = Palettes.Skies[i];
+                var r = new RadioButton { Content = L.T(Palettes.SkyTitles[i]), Tag = id, GroupName = "sky" };
+                r.SetResourceReference(FrameworkElement.StyleProperty, "Swatch");
+                AutomationName(r, L.T("Небо: ") + L.T(Palettes.SkyTitles[i]));
+                // У палитры без неба не отмечено ни одно, поэтому нажать можно любое.
+                r.Checked += (s, e) =>
+                {
+                    if (showingLook) return;
+                    settings.SkyTime = id;
+                    if (settings.Palette == Palettes.Horizon || settings.Palette == Palettes.Sky) ChangeLook();
+                    else PaletteChoice(Palettes.Horizon).IsChecked = true;
+                };
+                Get<Panel>("SkyChoices").Children.Add(r);
             }
             Get<RadioButton>(settings.LightLook ? "LightLook" : "DarkLook").IsChecked = true;
             Get<RadioButton>("LightLook").Checked += (s, e) => { settings.LightLook = true; ChangeLook(); };
             Get<RadioButton>("DarkLook").Checked += (s, e) => { settings.LightLook = false; ChangeLook(); };
 
-            foreach (var a in Palettes.Accents)
+            for (var i = 0; i < Palettes.Accents.Length; i++)
             {
-                var color = a;
-                var b = new Button { Width = 28, Height = 28, Padding = new Thickness(0), Margin = new Thickness(0, 0, 8, 0), ToolTip = L.T("Свой цвет"), Background = Brush(a) };
-                AutomationName(b, L.T("Свой цвет ") + a);
+                var color = Palettes.Accents[i];
+                var b = new Button { ToolTip = L.T(Palettes.AccentTitles[i]), Background = Brush(color) };
+                b.SetResourceReference(FrameworkElement.StyleProperty, "ColorDot");
+                AutomationName(b, L.T("Свой цвет: ") + L.T(Palettes.AccentTitles[i]));
                 b.Click += (s, e) =>
                 {
                     settings.Accent = color;
-                    var own = Get<Panel>("PaletteChoices").Children.OfType<RadioButton>().First(r => (string)r.Tag == Palettes.Own);
-                    own.Background = LookView.Preview(Palettes.Own, color);
+                    var own = PaletteChoice(Palettes.Own);
                     if (own.IsChecked == true) ChangeLook(); else own.IsChecked = true;
                 };
                 Get<StackPanel>("Accents").Children.Add(b);
             }
         }
+
+        // Остальные переключатели игры попадают в группу «Картинка и окно».
+        private static readonly string[] SpeedOptions = { "-t", "-ldo", "-16bpp", "-use_d3dx9_43" }, MenuOptions = { "-x", "-auth_cef_enable", "-offcef", "-show_dialog_ids" };
+
+        /// <summary>Переключатель с пояснением: название, под ним что изменится.</summary>
+        private static CheckBox Option(string title, string hint, string tip)
+        {
+            var note = new TextBlock { Text = hint };
+            note.SetResourceReference(FrameworkElement.StyleProperty, "Note");
+            var box = new CheckBox { VerticalContentAlignment = VerticalAlignment.Top, ToolTip = tip, Content = new StackPanel { Children = { new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap }, note } } };
+            AutomationName(box, title);
+            System.Windows.Automation.AutomationProperties.SetHelpText(box, hint);
+            return box;
+        }
+
+        private RadioButton PaletteChoice(string id) { return Get<Panel>("PaletteChoices").Children.OfType<RadioButton>().First(r => (string)r.Tag == id); }
 
         private void WireEvents()
         {
@@ -288,7 +332,7 @@ namespace OpenLauncher
             nick.TextChanged += (s, e) =>
             {
                 settings.Nick = nick.Text.Trim();
-                nickError.Visibility = settings.Nick.Length == 0 || Launch.IsValidNick(settings.Nick) ? Visibility.Collapsed : Visibility.Visible;
+                ShowNick();
             };
             nick.LostKeyboardFocus += (s, e) => Save();
             extra.MaxLength = ExtraArguments.MaxLength;
@@ -343,7 +387,7 @@ namespace OpenLauncher
             });
             keepTimer.Tick += (s, e) =>
             {
-                if (keep.Check(DateTime.UtcNow)) Say(L.T("Игра несколько раз подряд свернулась, попробую вернуть её снова через ") + (int)KeepWindow.PauseTime.TotalSeconds + L.T(" секунд."));
+                if (keep.Check(DateTime.UtcNow)) Note(L.T("Игра несколько раз подряд свернулась, попробую вернуть её снова через ") + (int)KeepWindow.PauseTime.TotalSeconds + L.T(" секунд."));
             };
 
             Get<Button>("Refresh").Click += async (s, e) => await LoadServersAsync();
@@ -354,8 +398,8 @@ namespace OpenLauncher
             }
             foreach (var name in new[] { "Browse", "BrowseNow" }) Get<Button>(name).Click += (s, e) => BrowseFolder();
             Bind("Animation", settings.Animation, on => { settings.Animation = on; ShowMotion(); });
-            Get<Button>("ChooseLook").Click += (s, e) => { settings.LookChosen = true; Save(); ShowUpdateButtons(); GoTo("Launcher"); };
-            Get<Button>("HideLook").Click += (s, e) => { settings.LookChosen = true; Save(); ShowUpdateButtons(); };
+            Get<Button>("ChooseLook").Click += (s, e) => { settings.LookSeen = Settings.LookNow; Save(); ShowUpdateButtons(); GoTo("Launcher"); };
+            Get<Button>("HideLook").Click += (s, e) => { settings.LookSeen = Settings.LookNow; Save(); ShowUpdateButtons(); };
             Get<Button>("MakeShortcut").Click += (s, e) => MakeShortcut();
             Get<Button>("CopyCommand").Click += (s, e) => CopyCommand();
             Get<Button>("ResetSettings").Click += (s, e) =>
@@ -368,7 +412,7 @@ namespace OpenLauncher
             Get<Button>("ResetGame").Click += async (s, e) => await ResetGameAsync();
             Get<Button>("StopUpdate").Click += (s, e) => { stopUpdate = true; Say(L.T("Останавливаю...")); };
             Get<Button>("HideUpdate").Click += (s, e) => HideUpdate();
-            Get<TextBlock>("LauncherVersion").Text = L.T("Версия ") + LauncherVersion;
+            Get<TextBlock>("LauncherVersion").Text = L.T("Установлена версия {0}. Без вашего согласия ничего не ставится", LauncherVersion);
             Get<Button>("CheckLauncher").Click += async (s, e) => await CheckLauncherAsync(true);
             Get<Button>("UpdateLauncher").Click += async (s, e) => await UpdateLauncherAsync();
             Get<Button>("LauncherNews").Click += (s, e) => OpenReleasePage();
@@ -385,11 +429,12 @@ namespace OpenLauncher
             {
                 if (Window.WindowState == WindowState.Minimized) return;
                 ShowPayDay();
+                if (settings.SkyTime == Palettes.Clock && look.Drifted(DateTime.Now.TimeOfDay.TotalHours)) ShowLook(); // небо идёт за часами, даже если окно не трогают
                 gameRunning = await Task.Run(() => Launch.IsGameRunning());
                 ShowMotion();
             };
             Window.StateChanged += (s, e) => ShowMotion();
-            Window.SourceInitialized += (s, e) => LookView.TitleBar(Window);
+            Window.SourceInitialized += (s, e) => LookView.TitleBar(Window, true);
             Window.Loaded += async (s, e) => { timer.Start(); motionTimer.Start(); ShowMotion(); keepTimer.IsEnabled = settings.KeepWindow; FindFolder(true); ContinueLastRun(); if (settings.CheckUpdates) { var ignored = CheckLauncherAsync(false); } await LoadServersAsync(); await FolderReadyAsync(); if (settings.CheckUpdates) await CheckFilesAsync(false); };
             Window.Closing += (s, e) => { if (installing) { e.Cancel = true; Say(L.T("Подождите, обновление устанавливается.")); } };
             Window.Closing += (s, e) => { if (e.Cancel) return; stopUpdate = true; timer.Stop(); motionTimer.Stop(); keepTimer.Stop(); Save(); };
@@ -403,27 +448,24 @@ namespace OpenLauncher
             extraInfo.Text = error != null ? L.T("Ошибка: ") + error + "."
                 : warning != null ? L.T("Осторожно: ") + warning + "."
                 : L.T("Через пробел, например --arz-renderer=auto. Незнакомый игре параметр может сбить и остальные.");
-            extraInfo.Foreground = error != null || warning != null ? Brush("#FFB4A8") : (Brush)Window.FindResource("Muted");
+            extraInfo.SetResourceReference(TextBlock.ForegroundProperty, error != null ? "Danger" : warning != null ? "Warn" : "Muted");
         }
 
         /// <summary>Это настройка самой игры, а не параметр запуска, поэтому её нет в GameOption. См. Particles.cs.</summary>
         private void AddParticlesBox()
         {
-            particlesBox = new CheckBox
-            {
-                Content = L.T("Старые частицы"),
-                ToolTip = L.T("Кровь, искры, дым и гильзы как до Arizona Future.\nВключает в игре «Эффекты частиц: Классические», а старую гильзу берёт из файлов самой игры")
-            };
+            particlesBox = Option(L.T("Старые частицы"), L.T("Кровь, искры, дым и гильзы как до Arizona Future"),
+                L.T("Включает в игре «Эффекты частиц: Классические», а старую гильзу берёт из файлов самой игры"));
             // Click, а не Checked: когда галочку меняет ShowParticles, писать ничего не нужно.
             // Гильза меняется перед запуском игры, см. GameStart.Run: тогда учтётся и выбор, сделанный в самой игре.
             particlesBox.Click += (s, e) =>
             {
                 var old = particlesBox.IsChecked == true;
                 if (Particles.TrySet(old)) Say((old ? L.T("Старые") : L.T("Новые")) + L.T(" частицы включены. ") + (Launch.IsGameRunning() ? L.T("Перезапустите игру, чтобы их увидеть.") : L.T("Вы увидите их, когда запустите игру.")));
-                else Say(L.T("Не удалось сохранить выбор частиц. Поменяйте его в настройках игры: «Эффекты частиц»."));
+                else Fail(L.T("Не удалось сохранить выбор частиц. Поменяйте его в настройках игры: «Эффекты частиц»."));
                 ShowParticles();
             };
-            Get<Panel>("Options").Children.Add(particlesBox);
+            Get<Panel>("OptionsLook").Children.Add(particlesBox);
             ShowParticles();
         }
 
@@ -431,6 +473,7 @@ namespace OpenLauncher
         private void ShowParticles()
         {
             particlesBox.IsEnabled = Particles.IsFor(project);
+            ((TextBlock)((StackPanel)particlesBox.Content).Children[1]).Text = particlesBox.IsEnabled ? L.T("Кровь, искры, дым и гильзы как до Arizona Future") : L.T("Только для Arizona");
             particlesBox.IsChecked = particlesBox.IsEnabled && Particles.AreOld();
         }
 
@@ -451,6 +494,9 @@ namespace OpenLauncher
         private void ShowPage(string page)
         {
             foreach (var p in Pages) Get<FrameworkElement>("Page" + p).Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
+            FoldBand(page == "Servers");
+            PlaceToast();
+            if (page == "Launcher") ShowLookChoices();
             if (page == "Mods") ShowMods();
             if (!settings.Animation || !LookView.CanMove) return;
             var shown = Get<FrameworkElement>("Page" + page);
@@ -464,20 +510,48 @@ namespace OpenLauncher
         private void ChangeLook()
         {
             settings.LookChosen = true;
+            settings.LookSeen = Settings.LookNow;
             Save();
             ShowUpdateButtons();
             ShowLook();
+            ShowLookChoices();
+        }
+
+        /// <summary>Картинки палитр и неба и пояснения под ними. Рисуются, только когда открыт раздел «Лаунчер».</summary>
+        private void ShowLookChoices()
+        {
+            var forest = project.Id == "rodina";
+            var hour = Palettes.SkyHour(settings.SkyTime, DateTime.Now.TimeOfDay.TotalHours);
+            foreach (var r in Get<Panel>("PaletteChoices").Children.OfType<RadioButton>()) r.Background = LookView.Preview((string)r.Tag, settings.Accent, hour, forest);
+            var withSky = settings.Palette == Palettes.Sky ? Palettes.Sky : Palettes.Horizon;
+            showingLook = true; // отмечено только то, что сейчас действует
+            foreach (var r in Get<Panel>("SkyChoices").Children.OfType<RadioButton>())
+            {
+                r.Background = LookView.SkyPreview(withSky, (string)r.Tag, settings.Accent, forest);
+                r.IsChecked = settings.Palette == withSky && settings.SkyTime == (string)r.Tag;
+            }
+            showingLook = false;
+            var dots = Get<StackPanel>("Accents").Children;
+            for (var i = 0; i < dots.Count; i++)
+            {
+                var chosen = settings.Palette == Palettes.Own && settings.Accent == Palettes.Accents[i];
+                ((Button)dots[i]).Tag = chosen ? "chosen" : null;
+                System.Windows.Automation.AutomationProperties.SetItemStatus(dots[i], chosen ? L.T("Выбрана") : "");
+            }
+            Get<TextBlock>("PaletteHint").Text = L.T(Palettes.Hints[Array.IndexOf(Palettes.All, settings.Palette)]);
+            Get<TextBlock>("SkyHint").Text = settings.Palette == withSky ? L.T("Меняется по часам компьютера или остаётся таким, как вы выбрали") : L.T("У этой палитры неба нет. Выберите небо, и включится «Горизонт»");
         }
 
         /// <summary>Красит окно под палитру, выбранный сервер и время.</summary>
         private void ShowLook()
         {
-            var server = list.SelectedItem as Server;
-            var hour = DateTime.Now.TimeOfDay.TotalHours;
-            var colors = Palettes.Compute(settings.Palette, settings.LightLook, hour, settings.Accent, server);
-            look.Show(colors, hour, Palettes.Fullness(server), project.Id == "rodina", settings.Animation && LookView.CanMove && Window.IsLoaded);
-            foreach (var s in servers) s.SetBarFill(look.BarFor(s));
-            LookView.TitleBar(Window);
+            var server = ChosenServer;
+            var hour = Palettes.SkyHour(settings.SkyTime, DateTime.Now.TimeOfDay.TotalHours);
+            var forest = project.Id == "rodina";
+            var colors = Palettes.Compute(settings.Palette, settings.LightLook, hour, settings.Accent, server, forest);
+            look.Show(colors, hour, Palettes.Fullness(server), forest, settings.Animation && LookView.CanMove && Window.IsLoaded);
+            foreach (var s in servers) s.SetBarFill(look.BarFor(s, s == server));
+            LookView.TitleBar(Window, true);
         }
 
         /// <summary>Картинка движется, только когда на неё можно смотреть и она никому не мешает.</summary>
@@ -500,7 +574,7 @@ namespace OpenLauncher
                 foreach (var s in fresh) s.CopyPing(servers.FirstOrDefault(x => x.Host == s.Host));
                 servers = fresh;
                 ShowServers();
-                Say(L.T("Онлайн обновлён в ") + DateTime.Now.ToString("HH:mm") + L.T(". Всего игроков: ") + servers.Sum(x => x.Online).ToString("N0"));
+                ShowOnline(L.T("Обновлено в {0}", DateTime.Now.ToString("HH:mm")), false);
                 try { File.WriteAllText(cache, json); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
             catch (Exception e)
@@ -514,9 +588,28 @@ namespace OpenLauncher
                 // Список прошлый, акция могла уже закончиться.
                 if (servers.Any(s => s.Experience > 0)) { foreach (var s in servers) s.Experience = 0; ShowServers(); }
                 var reason = e is TaskCanceledException ? L.T("сервер не ответил за 15 секунд") : e.GetBaseException().Message;
-                Say(L.T("Не удалось обновить онлайн: ") + reason + (servers.Count > 0 ? L.T(". Показан прошлый список.") : ""));
+                ShowOnline(L.T("Не удалось обновить онлайн: ") + reason + (servers.Count > 0 ? L.T(". Показан прошлый список.") : ""), true);
+                whyEmpty = L.T("Список серверов не загрузился. Проверьте интернет и нажмите «Обновить».");
+                ShowEmptyList();
             }
             var ignored = MeasurePingsAsync(); // пинг появится сам, ждать его незачем
+        }
+
+        /// <summary>Над списком: сколько сейчас играют и когда это узнали. Не получилось обновить, тоже написано здесь.</summary>
+        private void ShowOnline(string updated, bool failed)
+        {
+            Get<TextBlock>("OnlineText").Text = servers.Count == 0 || failed ? "" : L.T("Сейчас играют {0}", servers.Sum(x => x.Online).ToString("N0", L.Culture));
+            var text = Get<TextBlock>("UpdatedText");
+            text.Text = updated;
+            text.ToolTip = failed ? updated : null;
+            text.SetResourceReference(TextBlock.ForegroundProperty, failed ? "Warn" : "Muted");
+        }
+
+        private void ShowEmptyList()
+        {
+            var empty = Get<TextBlock>("ServersEmpty");
+            empty.Text = list.Items.Count > 0 ? "" : servers.Count > 0 ? L.T("Такого сервера нет. Проверьте название или номер.") : whyEmpty;
+            empty.Visibility = empty.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private void ShowPayDay() { Get<TextBlock>("PayDay").Text = PayDay.Text(project, DateTime.UtcNow); }
@@ -549,11 +642,16 @@ namespace OpenLauncher
                 .Where(s => text.Length == 0 || s.Name.IndexOf(text, StringComparison.CurrentCultureIgnoreCase) >= 0 || s.Number.ToString() == text)
                 .OrderByDescending(s => s.Favorite).ThenBy(s => s.Number).ToList();
 
+            var focused = list.IsKeyboardFocusWithin; // список собирается заново, фокус с клавиатуры иначе потерялся бы
             filling = true;
+            ServerPanel.Tip = text.Length == 0 && shown.Count > 0 && !shown.Any(s => s.Favorite);
             list.ItemsSource = shown;
             list.SelectedItem = shown.FirstOrDefault(s => s.Number == last);
             filling = false;
+            ShowListHeads();
+            ShowEmptyList();
             ShowPlayText();
+            if (focused) FocusServer(false);
         }
 
         private string Key(Server s) { return project.Id + ":" + s.Number; }
@@ -565,36 +663,7 @@ namespace OpenLauncher
             ShowServers();
         }
 
-        private void ShowPlayText()
-        {
-            var s = list.SelectedItem as Server;
-            play.Content = s == null ? L.T("Выберите сервер") : L.T("Играть на ") + s.Name;
-            Get<TextBlock>("ChosenNumber").Text = s == null ? L.T("Сервер не выбран") : project.Title + L.T(", сервер ") + s.Number;
-            Get<TextBlock>("ChosenName").Text = s == null ? project.Title : s.Name;
-            Get<TextBlock>("ChosenName").ToolTip = s == null ? null : s.Name;
-            Get<StackPanel>("Chosen").DataContext = s;
-            Get<StackPanel>("ChosenState").Visibility = s == null ? Visibility.Hidden : Visibility.Visible;
-            ShowLook();
-        }
-
         // ---------- Ники ----------
-
-        private void ShowNicks()
-        {
-            savedNicks.Children.Clear();
-            foreach (var n in settings.Nicks)
-            {
-                var value = n;
-                var use = new Button { Content = n, Padding = new Thickness(9, 4, 9, 4), FontSize = 13 };
-                use.SetResourceReference(FrameworkElement.StyleProperty, "Glass");
-                use.Click += (s, e) => { nick.Text = value; Save(); };
-                var remove = new Button { Content = "×", Padding = new Thickness(6, 4, 6, 4), FontSize = 13, ToolTip = L.T("Убрать из списка") };
-                remove.SetResourceReference(FrameworkElement.StyleProperty, "Glass");
-                AutomationName(remove, L.T("Убрать ") + n);
-                remove.Click += (s, e) => { settings.Nicks.Remove(value); Save(); ShowNicks(); };
-                savedNicks.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 4, 4), Children = { use, remove } });
-            }
-        }
 
         private void RememberNick()
         {
@@ -614,6 +683,7 @@ namespace OpenLauncher
             public List<string> Dlls = new List<string>();
             public bool? ModernCore; // null, если узнать не удалось
             public bool MoonLoader;
+            public int Broken;       // включённые скрипты, которым чего-то не хватает
 
             public static FolderState Read(Project project, string saved, string launcher)
             {
@@ -624,6 +694,8 @@ namespace OpenLauncher
                 catch (Exception e) { state.DllProblem = e.Message; }
                 state.ModernCore = HasModernCore(state.Game);
                 state.MoonLoader = OpenLauncher.MoonLoader.IsInstalled(state.Game);
+                try { state.Broken = OpenLauncher.Mods.Find(OpenLauncher.Mods.FolderOf(state.Game)).Count(m => m.Enabled && m.HasProblem); }
+                catch (Exception) { } // о папке, которая не читается, скажет раздел «Моды»
                 return state;
             }
 
@@ -660,6 +732,7 @@ namespace OpenLauncher
             var moved = again || found == null || found.Game != state.Game;
             if (moved && found != null && (switching || checking)) return; // с прежней папкой как раз идёт работа, новую покажем в следующий раз
             found = state;
+            ShowBroken(state.Broken);
             if (moved) { ShowFolder(); var ignored = CheckPcAsync(false); }
             else { ShowPreload(); ShowModernCore(); ShowUpdateButtons(); ShowMods(); }
         }
@@ -703,7 +776,7 @@ namespace OpenLauncher
             Get<StackPanel>("InstallPanel").IsEnabled = Get<Button>("InstallNow").IsEnabled = Get<CheckBox>("WithMoonLoaderNow").IsEnabled = !switching;
             Get<Border>("NoGameBar").Visibility = installable && GameFolder == null ? Visibility.Visible : Visibility.Collapsed;
             Get<TextBlock>("NoGameText").Text = L.T("Игра ") + project.Title + L.T(" не найдена. Её можно скачать в папку лаунчера или указать готовую.");
-            Get<Border>("LookBar").Visibility = !settings.LookChosen && found != null && Get<Border>("NoGameBar").Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+            Get<Border>("LookBar").Visibility = settings.LookSeen < Settings.LookNow && found != null && Get<Border>("NoGameBar").Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
             Get<TextBlock>("WithMoonLoaderText").Text = found != null && found.MoonLoader
                 ? L.T("Перенести MoonLoader со скриптами и настройками из ") + GameFolder
                 : L.T("Поставить MoonLoader с библиотеками для скриптов .lua, около 30 МБ");
@@ -713,7 +786,7 @@ namespace OpenLauncher
         {
             ShowUpdateButtons();
             Get<TextBlock>("PortableState").Text = found == null ? "" : Portable.IsBeside(GameFolder, folder)
-                ? L.T("Игра лежит рядом с лаунчером: эту папку можно переносить целиком. Настройки, чат-логи и скриншоты игра пишет в папку ") + Portable.ProfileFolder + L.T(", а не в «Документы».")
+                ? L.T("Включён. Игра лежит рядом с лаунчером: эту папку можно переносить целиком. Настройки, чат-логи и скриншоты игра пишет в папку ") + Portable.ProfileFolder + L.T(", а не в «Документы».")
                 : L.T("Чтобы носить игру с собой, скачайте её сюда кнопкой ниже или скопируйте её папку ") + project.Id + L.T(" в папку ") + Portable.GameFolderName + L.T(" рядом с лаунчером.");
         }
 
@@ -733,7 +806,13 @@ namespace OpenLauncher
             place.Visibility = why == null ? Visibility.Visible : Visibility.Collapsed;
             Get<TextBlock>("NoMods").Text = why ?? "";
             if (why != null || Get<RadioButton>("NavMods").IsChecked != true) return;
-            if (mods == null || mods.Game != game) mods = new ModsView(project, game, Window, Path.Combine(folder, MoonLoader.StoreFolder), folder);
+            if (mods == null || mods.Game != game)
+            {
+                var view = mods = new ModsView(project, game, Window, Path.Combine(folder, MoonLoader.StoreFolder), folder);
+                view.Counted += count => { if (view == mods && view.Game == GameFolder) ShowBroken(count); };
+                ShowBroken(view.Broken);
+                view.Build = buildName;
+            }
             else mods.Refresh();
             place.Child = mods.View;
         }
@@ -742,7 +821,7 @@ namespace OpenLauncher
 
         private void ShowPreload()
         {
-            Get<Border>("PreloadNote").Visibility = settings.PreloadDlls ? Visibility.Visible : Visibility.Collapsed; // видно из любого раздела
+            Badge("Game", settings.PreloadDlls ? "!" : null, L.T("Включена загрузка своих DLL")); // видно из любого раздела
             preloadInfo.Visibility = settings.PreloadDlls ? Visibility.Visible : Visibility.Collapsed;
             if (!settings.PreloadDlls) return;
             preloadInfo.Text = found == null ? L.T("Ищу игру...")
@@ -967,7 +1046,7 @@ namespace OpenLauncher
                     L.T("\nВаши скрипты и настройки не изменятся.") +
                     (plan.Own.Count > 0 ? "\n\n" + (repair ? L.T("Эти файлы повреждены или изменены вами: ") : L.T("Эти файлы вы, похоже, меняли сами: ")) + Names(plan.Own.Select(f => f.Target)) + L.T(". Они заменятся официальными, а копии останутся в папке ") + GameUpdate.BackupFolder + "." : ""))) { Say(repair ? L.T("Игра не менялась.") : L.T("Игра не обновлялась.")); return; }
                 await DownloadFilesAsync(missing, current, stage, repair ? L.T("Скачиваю файлы: ") : L.T("Скачиваю обновление: "));
-                if (Launch.IsGameRunning()) { Say(repair ? L.T("Файлы скачаны. Закройте игру и нажмите «Починить игру» ещё раз.") : L.T("Обновление скачано. Закройте игру и нажмите «Обновить игру» ещё раз.")); return; }
+                if (Launch.IsGameRunning()) { Note(repair ? L.T("Файлы скачаны. Закройте игру и нажмите «Починить игру» ещё раз.") : L.T("Обновление скачано. Закройте игру и нажмите «Обновить игру» ещё раз.")); return; }
 
                 stopUpdate = false;
                 installing = true;
@@ -975,11 +1054,11 @@ namespace OpenLauncher
                 await Task.Run(() => Install(current, game, installed => GameUpdate.Install(plan, game, stage, backup, installed)));
                 updateBar.Visibility = Visibility.Collapsed;
                 if (current == project) filesState.Text = (repair ? L.T("Файлы игры целы") : L.T("Портативная игра обновлена")) + L.T(", проверено файлов: ") + plan.Checked + "." + (repair ? kept : "");
-                Say((repair ? L.T("Игра починена, заменено файлов: ") : L.T("Игра обновлена, файлов: ")) + plan.Download.Count + "." + (plan.Own.Count > 0 ? L.T(" Копии прежних файлов лежат в папке ") + GameUpdate.BackupFolder + "." : ""));
+                Note((repair ? L.T("Игра починена, заменено файлов: ") : L.T("Игра обновлена, файлов: ")) + plan.Download.Count + "." + (plan.Own.Count > 0 ? L.T(" Копии прежних файлов лежат в папке ") + GameUpdate.BackupFolder + "." : ""));
             }
             catch (Exception e)
             {
-                Say(stopUpdate ? (repair ? L.T("Починка остановлена, игра не изменилась.") : L.T("Обновление остановлено.")) + L.T(" Скачанные файлы сохранены, можно продолжить позже.")
+                Tell(!stopUpdate, stopUpdate ? (repair ? L.T("Починка остановлена, игра не изменилась.") : L.T("Обновление остановлено.")) + L.T(" Скачанные файлы сохранены, можно продолжить позже.")
                     : L.T("Не удалось ") + (repair ? L.T("починить") : L.T("обновить")) + L.T(" игру: ") + Reason(e) + ".");
             }
             finally
@@ -1037,7 +1116,7 @@ namespace OpenLauncher
 
                 var missing = await Task.Run(() => files.Unique.Where(f => !GameUpdate.IsStaged(stage, f)).ToList());
                 await DownloadFilesAsync(missing, current, stage, L.T("Скачиваю официальные файлы: "));
-                if (Launch.IsGameRunning()) { Say(L.T("Игра запущена, сброс не начат. Закройте её и нажмите «Сбросить игру» ещё раз.")); return; }
+                if (Launch.IsGameRunning()) { Note(L.T("Игра запущена, сброс не начат. Закройте её и нажмите «Сбросить игру» ещё раз.")); return; }
                 // На другой диск файлы не переносятся, а копируются, и им нужно место.
                 var size = remove.Sum(e => e.Size) + files.Own.Sum(f => new FileInfo(Path.Combine(game, f.Target)).Length);
                 var free = FreeSpace(folder);
@@ -1050,12 +1129,12 @@ namespace OpenLauncher
                 await Task.Run(() => Install(current, game, installed => GameReset.Run(plan, settingsToo, stage, backup, installed)));
                 updateBar.Visibility = Visibility.Collapsed;
                 if (current == project) filesState.Text = L.T("Игра сброшена, проверено файлов: ") + plan.Update.Checked + ".";
-                Say(L.T("Игра сброшена. Убрано файлов: ") + remove.Count + L.T(", скачано: ") + files.Download.Count + "." +
+                Note(L.T("Игра сброшена. Убрано файлов: ") + remove.Count + L.T(", скачано: ") + files.Download.Count + "." +
                     (Directory.Exists(backup) ? L.T(" Чтобы вернуть прежние, скопируйте содержимое папки ") + backup + L.T(" обратно в папку игры.") : ""));
             }
             catch (Exception e)
             {
-                Say(stopUpdate ? L.T("Сброс остановлен, игра не изменилась.") : L.T("Не удалось сбросить игру: ") + Reason(e) + ".");
+                Tell(!stopUpdate, stopUpdate ? L.T("Сброс остановлен, игра не изменилась.") : L.T("Не удалось сбросить игру: ") + Reason(e) + ".");
             }
             finally
             {
@@ -1153,11 +1232,11 @@ namespace OpenLauncher
                         note = " MoonLoader " + (move ? L.T("перенесён.") : L.T("установлен.")) + note;
                     }
                     catch (Exception e) { note = L.T(" MoonLoader поставить не удалось: ") + Reason(e) + "."; }
-                Say(L.T("Игра ") + current.Title + L.T(" установлена, файлов: ") + plan.Download.Count + "." + note);
+                Note(L.T("Игра ") + current.Title + L.T(" установлена, файлов: ") + plan.Download.Count + "." + note);
             }
             catch (Exception e)
             {
-                Say(stopUpdate ? L.T("Загрузка остановлена. Скачанное сохранено, нажмите «Скачать игру», чтобы продолжить.") : L.T("Не удалось установить игру: ") + Reason(e) + L.T(". Скачанное сохранено, можно продолжить."));
+                Tell(!stopUpdate, stopUpdate ? L.T("Загрузка остановлена. Скачанное сохранено, нажмите «Скачать игру», чтобы продолжить.") : L.T("Не удалось установить игру: ") + Reason(e) + L.T(". Скачанное сохранено, можно продолжить."));
             }
             finally
             {
@@ -1221,7 +1300,7 @@ namespace OpenLauncher
             }
             catch (Exception e)
             {
-                if (manual) Say(L.T("Не удалось проверить обновления лаунчера: ") + (e is System.Net.Http.HttpRequestException ? L.T("страница выпусков на GitHub недоступна") : Reason(e)) + ".");
+                if (manual) Fail(L.T("Не удалось проверить обновления лаунчера: ") + (e is System.Net.Http.HttpRequestException ? L.T("страница выпусков на GitHub недоступна") : Reason(e)) + ".");
             }
             finally
             {
@@ -1258,7 +1337,7 @@ namespace OpenLauncher
             catch (Exception e)
             {
                 discarded = false;
-                Say(L.T("Не удалось обновить лаунчер: ") + (e is UnauthorizedAccessException ? L.T("нет прав на запись в папку лаунчера. Перенесите его в обычную папку или скачайте новую версию кнопкой «Что нового»") : Reason(e)) + L.T(". Работает прежняя версия."));
+                Fail(L.T("Не удалось обновить лаунчер: ") + (e is UnauthorizedAccessException ? L.T("нет прав на запись в папку лаунчера. Перенесите его в обычную папку или скачайте новую версию кнопкой «Что нового»") : Reason(e)) + L.T(". Работает прежняя версия."));
             }
             finally
             {
@@ -1272,7 +1351,7 @@ namespace OpenLauncher
         private void OpenReleasePage()
         {
             try { using (System.Diagnostics.Process.Start(release.Page)) { } }
-            catch (Exception) { Say(L.T("Не удалось открыть браузер. Страница выпуска: ") + release.Page); }
+            catch (Exception) { Fail(L.T("Не удалось открыть браузер. Страница выпуска: ") + release.Page); }
         }
 
         // ---------- Старая и новая графика ----------
@@ -1333,7 +1412,7 @@ namespace OpenLauncher
             }
             catch (Exception e)
             {
-                Say(L.T("Не удалось сменить графику: ") + Reason(e) + ".");
+                Fail(L.T("Не удалось сменить графику: ") + Reason(e) + ".");
             }
             finally
             {
@@ -1348,7 +1427,7 @@ namespace OpenLauncher
             switching = on;
             if (filesLock != null) filesLock.Dispose();
             filesLock = on ? FilesLock.TryTake(folder) : null; // чтобы игру не запустили в это время с ярлыка
-            graphicsBox.IsEnabled = play.IsEnabled = modernBox.IsEnabled = !on;
+            graphicsBox.IsEnabled = PlayEnabled = modernBox.IsEnabled = !on;
             checkFiles.IsEnabled = !on && GameFolder != null;
             ShowUpdateButtons();
             ShowBuilds();
@@ -1402,7 +1481,7 @@ namespace OpenLauncher
             }
             catch (Exception e)
             {
-                Say(L.T("Не удалось ") + (on ? L.T("включить") : L.T("выключить")) + " ModernCore: " + Reason(e) + ".");
+                Fail(L.T("Не удалось ") + (on ? L.T("включить") : L.T("выключить")) + " ModernCore: " + Reason(e) + ".");
             }
             finally { Busy(false); } // переключатель снова покажет то, что на самом деле лежит в игре
         }
@@ -1427,18 +1506,18 @@ namespace OpenLauncher
         private string Arguments(out string game, out Server server)
         {
             game = GameFolder;
-            server = list.SelectedItem as Server;
+            server = ChosenServer;
             if (!Launch.IsValidNick(settings.Nick))
             {
-                nickError.Visibility = Visibility.Visible;
-                nick.Focus();
+                ShowNick();
+                FocusNick();
                 Say(L.T("Введите ник."));
                 return null;
             }
             if (server == null) { Say(L.T("Выберите сервер в списке.")); return null; }
             if (found == null) { Say(L.T("Подождите, ищу игру на дисках.")); return null; }
             if (game != null && !Launch.HasGame(game)) game = null; // папку успели убрать
-            if (game == null) { Say(L.T("Не найдена папка с игрой. Нажмите «Скачать игру» или укажите ") + Launch.GameExe + L.T(" в разделе «Файлы игры».")); return null; }
+            if (game == null) { Fail(L.T("Не найдена папка с игрой. Нажмите «Скачать игру» или укажите ") + Launch.GameExe + L.T(" в разделе «Файлы игры».")); return null; }
             var wrong = ExtraArguments.Error(settings.ExtraArguments);
             if (wrong != null)
             {
@@ -1464,21 +1543,21 @@ namespace OpenLauncher
             {
                 var start = GameStart.Prepare(project, server, settings, game, folder, RegisteredDocuments, Documents, Confirm);
                 if (start == null) { Say(L.T("Игра не запущена.")); return; }
-                play.IsEnabled = false;
+                PlayEnabled = false;
                 crashBar.Visibility = Visibility.Collapsed;
                 var process = await Task.Run(() => start.Run(folder, noScripts));
                 if (noScripts) RestoreScripts(process == null ? null : GameProcess.Open(process.Id));
                 Watch(start.Record, process);
                 RememberNick();
-                Say(L.T("Игра запускается") + (noScripts ? L.T(" без скриптов") : "") + ": " + server.Name + L.T(", ник ") + settings.Nick + "." + (start.Dlls.Count > 0 ? L.T(" Загружено DLL: ") + start.Dlls.Count + "." : "") + (start.CasingProblem == null ? "" : L.T(" Гильзу поменять не удалось: ") + start.CasingProblem + "."));
+                Tell(start.CasingProblem != null, L.T("Игра запускается") + (noScripts ? L.T(" без скриптов") : "") + ": " + server.Name + L.T(", ник ") + settings.Nick + "." + (start.Dlls.Count > 0 ? L.T(" Загружено DLL: ") + start.Dlls.Count + "." : "") + (start.CasingProblem == null ? "" : L.T(" Гильзу поменять не удалось: ") + start.CasingProblem + "."));
                 if (settings.CloseAfterStart)
                 {
                     if (settings.KeepWindow) Window.WindowState = WindowState.Minimized; // закрытый лаунчер не сможет следить за окном игры
                     else Window.Close();
                 }
             }
-            catch (Exception e) { Say(L.T("Не удалось запустить игру: ") + (PcCheck.StartProblem(e) ?? e.Message.TrimEnd('.')) + "."); }
-            finally { play.IsEnabled = true; ShowMods(); } // без скриптов раздел «Моды» показал бы, что MoonLoader не установлен
+            catch (Exception e) { Fail(L.T("Не удалось запустить игру: ") + (PcCheck.StartProblem(e) ?? e.Message.TrimEnd('.')) + "."); }
+            finally { PlayEnabled = true; ShowMods(); } // без скриптов раздел «Моды» показал бы, что MoonLoader не установлен
         }
 
         // ---------- Вылеты ----------
@@ -1499,7 +1578,7 @@ namespace OpenLauncher
             Restoring = restoring;
             var done = await restoring;
             if (discarded) return;
-            Say(done ? L.T("MoonLoader снова на месте, в следующий раз игра запустится со скриптами.") : L.T("Вернуть MoonLoader пока не удалось. Лаунчер попробует ещё раз при следующем запуске."));
+            Tell(!done, done ? L.T("MoonLoader снова на месте, в следующий раз игра запустится со скриптами.") : L.T("Вернуть MoonLoader пока не удалось. Лаунчер попробует ещё раз при следующем запуске."));
             FindFolder(false);
         }
 
@@ -1534,8 +1613,8 @@ namespace OpenLauncher
             if (discarded || run != lastRun) return; // за новым запуском следят отдельно
             run.Forget(folder);
             if (report == null) return;
-            if (report.Kind == EndKind.Unclear) Say(L.T("Игру закрыли принудительно, или она вылетела: точно сказать нельзя."));
-            else if (report.Kind == EndKind.Normal) { if (run.NoScripts && process != null) Say(L.T("Без скриптов игра закрылась как обычно. Если со скриптами она вылетает, включайте их по одному в разделе «Моды».")); }
+            if (report.Kind == EndKind.Unclear) Note(L.T("Игру закрыли принудительно, или она вылетела: точно сказать нельзя."));
+            else if (report.Kind == EndKind.Normal) { if (run.NoScripts && process != null) Note(L.T("Без скриптов игра закрылась как обычно. Если со скриптами она вылетает, включайте их по одному в разделе «Моды».")); }
             else
             {
                 crash = report;
@@ -1582,7 +1661,7 @@ namespace OpenLauncher
                 Shortcut.Create(Path.Combine(ShortcutFolder, name + ".lnk"), Assembly.GetExecutingAssembly().Location, QuickStart.Arguments(project, server, settings.Nick), folder, Path.Combine(game, Launch.GameExe));
                 Say(L.T("Ярлык «{0}» создан на рабочем столе. Он сразу запускает игру с настройками лаунчера.", name));
             }
-            catch (Exception e) { Say(L.T("Не удалось создать ярлык: ") + e.Message); }
+            catch (Exception e) { Fail(L.T("Не удалось создать ярлык: ") + e.Message); }
         }
 
         private void CopyCommand()
@@ -1629,14 +1708,12 @@ namespace OpenLauncher
 
         // ---------- Мелочи ----------
 
-        private void Say(string text) { status.Text = text; }
-
         /// <summary>Удаляет только settings.json лаунчера.</summary>
         public void Reset()
         {
             if (switching) { Say(L.T("Подождите, меняются файлы игры.")); return; }
             try { File.Delete(settingsPath); }
-            catch (Exception e) { Say(L.T("Не удалось удалить настройки: ") + e.Message); return; }
+            catch (Exception e) { Fail(L.T("Не удалось удалить настройки: ") + e.Message); return; }
             discarded = true; // старое окно больше ничего не сохраняет
             if (ResetDone != null) ResetDone();
         }
@@ -1645,7 +1722,7 @@ namespace OpenLauncher
         {
             if (discarded) return;
             try { settings.Save(settingsPath); }
-            catch (Exception e) { Say(L.T("Не удалось сохранить настройки: ") + e.Message); }
+            catch (Exception e) { Fail(L.T("Не удалось сохранить настройки: ") + e.Message); }
         }
 
         private static SolidColorBrush Brush(string color)

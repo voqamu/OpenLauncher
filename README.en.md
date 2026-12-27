@@ -23,7 +23,7 @@ An unofficial open-source launcher for Arizona RP and Rodina RP: server list wit
 - **Crash help:** if the game crashes, the launcher reads the logs, names the likely culprit and offers to start the game once without scripts.
 - **Launcher updates:** it notices a new version by itself, but installs it only when you press the button and only if it carries the author's signature.
 
-There are four colour palettes to choose from, dark and light. There are also x2 and x4 marks in the server list, the time until PayDay on Arizona, favourite servers, several saved nicknames, desktop shortcuts to a chosen server and game launch settings.
+There are five colour palettes to choose from, dark and light, and the header shows the sky: by the clock, dawn, day, sunset or night. There are also x2 and x4 marks in the server list, the time until PayDay on Arizona, favourite servers, several saved nicknames, desktop shortcuts to a chosen server and game launch settings.
 
 ## Download
 
