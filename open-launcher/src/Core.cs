@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -23,6 +24,9 @@ namespace OpenLauncher
     public sealed class Project
     {
         public string Id, Title, Flag, ServersUrl, FilesUrl;
+
+        /// <summary>Общий список серверов всех проектов, его читает и официальный лаунчер. Только в нём есть множитель опыта. Раздел проекта называется как Id.</summary>
+        public const string AllServersUrl = "https://api.arizona-five.com/launcher/servers";
 
         /// <summary>Набор MoonLoader из раздела «Моды» официального лаунчера: список файлов и сами файлы. См. ModSet.cs.</summary>
         public string ModListUrl, ModFilesUrl;
@@ -96,10 +100,15 @@ namespace OpenLauncher
         public int Queue { get; set; }
         public bool Favorite { get; set; }
 
+        /// <summary>Множитель опыта на всём сервере. 0, если сервер его не сообщил.</summary>
+        public decimal Experience { get; set; }
+
         // Готовые подписи для списка в окне.
         public string Star { get { return Favorite ? "★" : "☆"; } }
         public string OnlineText { get { return Online + " / " + MaxPlayers; } }
         public string QueueText { get { return Queue > 0 ? "очередь " + Queue : ""; } }
+
+        public string BonusText { get { return Experience > 1 ? "x" + Experience.ToString("0.##", CultureInfo.InvariantCulture) + " опыт" : ""; } }
 
         /// <summary>Кисть полоски онлайна, её выбирает окно.</summary>
         public object BarFill { get; private set; }
@@ -467,11 +476,24 @@ namespace OpenLauncher
             return host != null && HostRule.IsMatch(host);
         }
 
-        public static List<Server> Parse(string json)
+        /// <summary>Берёт общий список с множителями опыта, а если он недоступен, список одного проекта без них: онлайн важнее.</summary>
+        public static async Task<string> LoadAsync(Project project, Func<string, Task<string>> get)
+        {
+            try
+            {
+                var json = await get(Project.AllServersUrl);
+                if (Parse(json, project.Id).Count > 0) return json;
+            }
+            catch (Exception) { /* если не ответит и второй адрес, об ошибке скажет он */ }
+            return await get(project.ServersUrl);
+        }
+
+        /// <param name="section">Раздел в общем списке. В списке одного проекта раздел всегда query.</param>
+        public static List<Server> Parse(string json, string section = "query")
         {
             var root = Json.Parse(json);
             object list;
-            if (root == null || !root.TryGetValue("query", out list) || !(list is object[]))
+            if (root == null || (!root.TryGetValue(section, out list) && !root.TryGetValue("query", out list)) || !(list is object[]))
                 throw new FormatException("Сервер вернул список в неизвестном формате");
 
             var result = new List<Server>();
@@ -485,7 +507,8 @@ namespace OpenLauncher
                     Port = Int(item, "port"),
                     Online = Int(item, "online"),
                     MaxPlayers = Int(item, "maxplayers"),
-                    Queue = Int(item, "queue")
+                    Queue = Int(item, "queue"),
+                    Experience = Multiplier(item, "experienceMultiplier")
                 };
                 // Адрес попадёт в командную строку игры, поэтому всё подозрительное пропускаем.
                 if (IsValidHost(s.Host) && s.Port > 0 && s.Port <= 65535 && s.Name.Length > 0) result.Add(s);
@@ -503,6 +526,28 @@ namespace OpenLauncher
         {
             object v;
             return d.TryGetValue(key, out v) && v is int ? (int)v : 0;
+        }
+
+        /// <summary>Множитель может быть дробным. Всё непохожее на множитель считается отсутствием акции.</summary>
+        private static decimal Multiplier(Dictionary<string, object> d, string key)
+        {
+            object v;
+            if (!d.TryGetValue(key, out v)) return 0;
+            var x = v is int ? (int)v : v is decimal ? (decimal)v : 0;
+            return x > 0 && x <= 100 ? x : 0;
+        }
+    }
+
+    /// <summary>Время до PayDay. Сервер его не сообщает, поэтому оно считается по часам компьютера.</summary>
+    public static class PayDay
+    {
+        /// <summary>Раз во сколько минут приходит PayDay, считая от начала часа.</summary>
+        public const int Every = 60;
+
+        /// <summary>Для Rodina расписание не проверено, поэтому там ничего не показывается.</summary>
+        public static string Text(Project project, DateTime utc)
+        {
+            return project.Id == "arizona" ? "PayDay через " + (Every - utc.Minute % Every) + " мин" : "";
         }
     }
 

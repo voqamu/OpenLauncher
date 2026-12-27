@@ -35,7 +35,7 @@ static class Tests
             {
                 new Action[] { () => SystemLibraries(dir), // первой: дальше все запуски игры идут уже с этой защитой
                     () => StartAndShortcut(dir), () => Dlls(dir), () => PortableMode(dir), () => StartFromShortcut(dir), () => GameEnds(dir), () => Casing(dir) },
-                new Action[] { Arguments, Servers, () => SettingsFile(dir), () => Files(dir), () => Scripts(dir), () => OldAndNewGraphics(dir), () => ModernCorePlugin(dir), () => GameUpdating(dir), () => FullCheckAndReset(dir), () => LauncherUpdate(dir) },
+                new Action[] { Arguments, Servers, Bonuses, () => SettingsFile(dir), () => Files(dir), () => Scripts(dir), () => OldAndNewGraphics(dir), () => ModernCorePlugin(dir), () => GameUpdating(dir), () => FullCheckAndReset(dir), () => LauncherUpdate(dir) },
                 new Action[] { () => BigDownload(dir), () => MoonLoaderSetup(dir), () => ScriptLibraries(dir), () => KnownLibraries(dir), () => ProjectModSet(dir), () => ScriptDirectives(dir), Pings, () => OwnArguments(dir), Colors, Questions, OldParticles, CrashKinds, () => CrashReasons(dir), () => WithoutScripts(dir), () => OwnCrashLog(dir) }
             };
             var part = Array.IndexOf(argv, "--part");
@@ -92,6 +92,33 @@ static class Tests
         Check("подозрительные серверы пропущены", l.Count == 2, l.Count.ToString());
         Check("сортировка и поля", l[0].Name == "One" && l[1].Name == "Южный" && l[1].Port == 8904 && l[1].QueueText == "очередь 3" && l[0].QueueText == "");
         Check("чужой формат даёт понятную ошибку", Throws(() => ServerList.Parse("[]")) && Throws(() => ServerList.Parse("<html>")));
+    }
+
+    static void Bonuses()
+    {
+        Func<string, string> server = more => "{\"number\":1,\"name\":\"One\",\"ip\":\"1.2.3.4\",\"port\":7777" + more + "}";
+        Func<string, string> text = value => ServerList.Parse("{\"arizona\":[" + server(",\"experienceMultiplier\":" + value) + "]}", "arizona")[0].BonusText;
+        Check("акция на опыт видна", text("2") == "x2 опыт" && text("4") == "x4 опыт" && text("1.5") == "x1.5 опыт", text("1.5"));
+        foreach (var none in new[] { "0", "1", "-4", "1000", "null", "\"4\"", "true" }) Check("не акция: " + none, text(none) == "");
+
+        var both = "{\"rodina\":[" + server("") + "],\"arizona\":[" + server(",\"experienceMultiplier\":4") + "]}";
+        Check("у каждого проекта свой раздел", ServerList.Parse(both, "arizona")[0].BonusText == "x4 опыт" && ServerList.Parse(both, "rodina")[0].BonusText == "");
+
+        var arizona = Project.ById("arizona");
+        var old = "{\"query\":[" + server("") + "]}";
+        Func<string, string> load = first => ServerList.LoadAsync(arizona, url =>
+        {
+            if (url == arizona.ServersUrl) return System.Threading.Tasks.Task.FromResult(old);
+            if (first == null) throw new IOException("нет связи");
+            return System.Threading.Tasks.Task.FromResult(first);
+        }).Result;
+        Check("общий список берётся первым", load(both) == both);
+        foreach (var bad in new[] { null, "<html>", "{}", "{\"arizona\":[]}" }) Check("запасной список вместо: " + (bad ?? "ошибки связи"), load(bad) == old);
+        Check("запасной список читается", ServerList.Parse(old, "arizona").Count == 1);
+
+        Func<int, int, string> at = (m, s) => PayDay.Text(arizona, new DateTime(2026, 12, 27, 14, m, s, DateTimeKind.Utc));
+        Check("время до PayDay", at(0, 0) == "PayDay через 60 мин" && at(48, 30) == "PayDay через 12 мин" && at(59, 59) == "PayDay через 1 мин", at(48, 30));
+        Check("для Rodina время PayDay не показывается", PayDay.Text(Project.ById("rodina"), DateTime.UtcNow) == "");
     }
 
     /// <summary>Текст читается в любой палитре, в любой час и на любом сервере.</summary>
@@ -1413,6 +1440,8 @@ static class Tests
         {
             var l = ServerList.Parse(Net.GetAsync(p.ServersUrl).Result);
             Check("живой список " + p.Title + ": " + l.Count, l.Count > 0);
+            var all = Net.GetAsync(Project.AllServersUrl).Result;
+            Check("живой общий список " + p.Title, all.Contains("\"experienceMultiplier\"") && ServerList.Parse(all, p.Id).Select(x => x.Host).SequenceEqual(l.Select(x => x.Host)));
             var variants = Graphics.Parse(Net.GetAsync(p.FilesUrl).Result);
             Console.WriteLine("      варианты графики " + p.Title + ": " + string.Join(", ", variants.Select(f => f.UrlPath)));
             Check("живые варианты графики " + p.Title, variants.Count(f => f.Tag == Graphics.Old) == variants.Count(f => f.Tag == Graphics.New) && (p.Id != "arizona" || variants.Count > 0));

@@ -88,6 +88,7 @@
         <DockPanel x:Name="PageServers">
           <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
             <Button x:Name="Refresh" Content="Обновить" DockPanel.Dock="Right" Margin="8,0,0,0" ToolTip="Обновить онлайн и пинг"/>
+            <TextBlock x:Name="PayDay" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" FontSize="13" Margin="12,0,4,0" VerticalAlignment="Center" ToolTip="Время считается по часам вашего компьютера"/>
             <Grid>
               <TextBox x:Name="Search" AutomationProperties.Name="Поиск сервера"/>
               <TextBlock x:Name="SearchHint" Text="Поиск сервера" Foreground="{DynamicResource Muted}" Margin="12,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
@@ -125,7 +126,10 @@
                   <Button Content="{Binding Star}" Tag="{Binding}" Background="Transparent" Foreground="{DynamicResource Accent}" Padding="6,0" FontSize="16" ToolTip="Избранное" AutomationProperties.Name="Избранное"/>
                   <TextBlock Grid.Column="1" Text="{Binding Number}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
                   <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                  <TextBlock Grid.Column="3" Text="{Binding QueueText}" Foreground="{DynamicResource Accent}" FontSize="13" Margin="8,0" VerticalAlignment="Center"/>
+                  <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding BonusText}" Foreground="{DynamicResource Accent}" FontSize="13" FontWeight="SemiBold" Margin="8,0,0,0" ToolTip="Акция на всём сервере по данным Arizona.&#10;Личные бонусы вашего аккаунта здесь не видны"/>
+                    <TextBlock Text="{Binding QueueText}" Foreground="{DynamicResource Accent}" FontSize="13" Margin="8,0"/>
+                  </StackPanel>
                   <TextBlock Grid.Column="4" Text="{Binding PingText}" ToolTip="{Binding PingHint}" Foreground="{DynamicResource Muted}" FontSize="13" Margin="0,0,12,0" TextAlignment="Right" VerticalAlignment="Center"/>
                   <ProgressBar Grid.Column="5" Value="{Binding Online, Mode=OneWay}" Maximum="{Binding MaxPlayers, Mode=OneWay}" Foreground="{Binding BarFill}" Height="5">
                     <ProgressBar.Template>

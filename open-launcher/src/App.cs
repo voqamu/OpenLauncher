@@ -378,6 +378,7 @@ namespace OpenLauncher
             motionTimer.Tick += async (s, e) =>
             {
                 if (Window.WindowState == WindowState.Minimized) return;
+                ShowPayDay();
                 gameRunning = await Task.Run(() => Launch.IsGameRunning());
                 ShowMotion();
             };
@@ -487,8 +488,8 @@ namespace OpenLauncher
             var cache = Path.Combine(folder, "servers-" + current.Id + ".json");
             try
             {
-                var json = await Net.GetAsync(current.ServersUrl);
-                var fresh = ServerList.Parse(json);
+                var json = await ServerList.LoadAsync(current, Net.GetAsync);
+                var fresh = ServerList.Parse(json, current.Id);
                 if (current != project) return; // пока грузили, выбрали другой проект
                 foreach (var s in fresh) s.CopyPing(servers.FirstOrDefault(x => x.Host == s.Host));
                 servers = fresh;
@@ -501,14 +502,18 @@ namespace OpenLauncher
                 if (current != project) return;
                 if (servers.Count == 0 && File.Exists(cache))
                 {
-                    try { servers = ServerList.Parse(File.ReadAllText(cache)); ShowServers(); }
+                    try { servers = ServerList.Parse(File.ReadAllText(cache), current.Id); ShowServers(); }
                     catch (Exception) { /* сохранённый список испорчен, остаёмся без него */ }
                 }
+                // Список прошлый, акция могла уже закончиться.
+                if (servers.Any(s => s.Experience > 0)) { foreach (var s in servers) s.Experience = 0; ShowServers(); }
                 var reason = e is TaskCanceledException ? "сервер не ответил за 15 секунд" : e.GetBaseException().Message;
                 Say("Не удалось обновить онлайн: " + reason + (servers.Count > 0 ? ". Показан прошлый список." : ""));
             }
             var ignored = MeasurePingsAsync(); // пинг появится сам, ждать его незачем
         }
+
+        private void ShowPayDay() { Get<TextBlock>("PayDay").Text = PayDay.Text(project, DateTime.UtcNow); }
 
         private async Task MeasurePingsAsync()
         {
@@ -531,6 +536,7 @@ namespace OpenLauncher
         {
             int last;
             settings.LastServer.TryGetValue(project.Id, out last);
+            ShowPayDay();
             foreach (var s in servers) s.Favorite = settings.Favorites.Contains(Key(s));
             var text = search.Text.Trim();
             var shown = servers
