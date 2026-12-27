@@ -129,7 +129,7 @@ public static class Signer
         for (var d = new DirectoryInfo(Path.GetDirectoryName(path)); d != null; d = d.Parent)
             if (Directory.Exists(Path.Combine(d.FullName, ".git")) || File.Exists(Path.Combine(d.FullName, ".git")))
                 throw new IOException("Эта папка внутри репозитория, ключ мог бы попасть на GitHub: " + d.FullName);
-        Console.WriteLine("Придумайте пароль для ключа, не короче " + MinPassword + " знаков. Буквы при вводе не видны.");
+        Console.WriteLine("Придумайте пароль для ключа, не короче " + MinPassword + " знаков. Вместо букв видны звёздочки.");
         Console.WriteLine("Запишите его: восстановить забытый пароль нельзя.\n");
         var password = Ask("Пароль: ");
         if (password.Length < MinPassword) throw new IOException("Пароль слишком короткий. Запустите ещё раз.");
@@ -170,8 +170,8 @@ public static class Signer
         {
             var k = Console.ReadKey(true);
             if (k.Key == ConsoleKey.Enter) { Console.WriteLine(); return s.ToString(); }
-            if (k.Key == ConsoleKey.Backspace) { if (s.Length > 0) s.Length--; }
-            else if (!char.IsControl(k.KeyChar)) s.Append(k.KeyChar);
+            if (k.Key == ConsoleKey.Backspace) { if (s.Length > 0) { s.Length--; Console.Write("\b \b"); } }
+            else if (!char.IsControl(k.KeyChar)) { s.Append(k.KeyChar); Console.Write("*"); }
         }
     }
 }
