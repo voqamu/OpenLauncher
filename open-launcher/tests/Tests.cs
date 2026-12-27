@@ -34,7 +34,7 @@ static class Tests
             var parts = new Action[][]
             {
                 new Action[] { () => SystemLibraries(dir), // первой: дальше все запуски игры идут уже с этой защитой
-                    () => StartAndShortcut(dir), () => Dlls(dir), () => PortableMode(dir), () => StartFromShortcut(dir), () => GameEnds(dir) },
+                    () => StartAndShortcut(dir), () => Dlls(dir), () => PortableMode(dir), () => StartFromShortcut(dir), () => GameEnds(dir), () => Casing(dir) },
                 new Action[] { Arguments, Servers, () => SettingsFile(dir), () => Files(dir), () => Scripts(dir), () => OldAndNewGraphics(dir), () => ModernCorePlugin(dir), () => GameUpdating(dir), () => FullCheckAndReset(dir), () => LauncherUpdate(dir) },
                 new Action[] { () => BigDownload(dir), () => MoonLoaderSetup(dir), () => ScriptLibraries(dir), () => KnownLibraries(dir), () => ProjectModSet(dir), () => ScriptDirectives(dir), Pings, () => OwnArguments(dir), Colors, Questions, OldParticles, CrashKinds, () => CrashReasons(dir), () => WithoutScripts(dir), () => OwnCrashLog(dir) }
             };
@@ -1074,6 +1074,115 @@ static class Tests
     }
 
     // ---------- Вылеты. Все журналы ниже выдуманы ----------
+
+    // ---------- Старая гильза ----------
+
+    static byte[] Chunk(int id, params byte[][] parts)
+    {
+        var body = parts.SelectMany(p => p).ToArray();
+        return BitConverter.GetBytes(id).Concat(BitConverter.GetBytes(body.Length)).Concat(new byte[] { 0xFF, 0xFF, 3, 0x18 }).Concat(body).ToArray();
+    }
+
+    static byte[] Picture(string name, int size, byte fill)
+    {
+        var data = new byte[88 + size]; data[0] = 9;
+        System.Text.Encoding.ASCII.GetBytes(name).CopyTo(data, 8);
+        for (var i = 88; i < data.Length; i++) data[i] = fill;
+        return Chunk(0x15, Chunk(1, data), Chunk(3));
+    }
+
+    static byte[] Dictionary(params byte[][] pictures)
+    {
+        return Chunk(0x16, new[] { Chunk(1, BitConverter.GetBytes(pictures.Length)) }.Concat(pictures).Concat(new[] { Chunk(3) }).ToArray());
+    }
+
+    static void Casing(string dir)
+    {
+        var realKey = Particles.KeyPath; var realStore = OldCasing.Store; var root = @"Software\OpenLauncher tests " + Guid.NewGuid().ToString("N");
+        var home = Path.Combine(dir, "гильза"); var game = Path.Combine(home, @"game\arizona"); var models = Path.Combine(game, "models"); Directory.CreateDirectory(models);
+        Particles.KeyPath = root; OldCasing.Store = Path.Combine(home, OldCasing.StoreFolder);
+        try
+        {
+            string live = Path.Combine(models, "effectsPC.txd"), oldSet = live + "_default", newSet = live + "_future";
+            byte[] a = Picture("smoke", 50, 1), b = Picture("blood", 70, 2), extra = Picture("ghost", 30, 3);
+            byte[] shell = Picture("gunshell", 400, 10), dust = Picture("collisionsmoke", 900, 11), dot = Picture("pixel", 16, 12);
+            byte[] shell0 = Picture("GunShell", 100, 20), dust0 = Picture("collisionsmoke", 200, 21), dot0 = Picture("pixel", 16, 22);
+            var official = Dictionary(a, dot, shell, b, dust, extra); var made = Dictionary(a, dot0, shell0, b, dust0, extra);
+            var date = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            Action<byte[]> put = x => { File.WriteAllBytes(live, x); File.SetLastWriteTimeUtc(live, date); };
+            Action clean = () => { if (Directory.Exists(OldCasing.Store)) Directory.Delete(OldCasing.Store, true); };
+            Func<byte[], GameFile> entry = x => { var f = Path.Combine(home, "sum"); File.WriteAllBytes(f, x); return new GameFile { Target = OldCasing.Target, Hash = FileCheck.Md5(f), Size = x.Length, Date = 1577836800, Type = "file" }; };
+            Func<byte[], bool> holds = x => File.ReadAllBytes(live).SequenceEqual(x) && Directory.GetFiles(models).Length == new[] { live, oldSet, newSet }.Count(File.Exists);
+            var one = entry(official);
+            File.WriteAllBytes(oldSet, Dictionary(dust0, a, shell0, dot0)); File.WriteAllBytes(newSet, Dictionary(shell, dust, dot, b));
+
+            put(official);
+            Check("гильза: галочка снята, официальный файл не тронут", OldCasing.Set(game, false, one) == null && holds(official) && !Directory.Exists(OldCasing.Store));
+            Check("гильза: заменены только три картинки", OldCasing.Set(game, true, one) == null && holds(made));
+            Check("гильза: второй раз ничего не меняется", OldCasing.Set(game, true, one) == null && holds(made));
+            Check("гильза: замена узнаётся только под своей суммой", OldCasing.IsOurs(live, one.Hash) && !OldCasing.IsOurs(live, entry(made).Hash) && !OldCasing.IsOurs(oldSet, one.Hash));
+
+            var known = new Dictionary<string, string>();
+            foreach (var full in new[] { null, new FullCheck() })
+                Check("гильза: " + (full == null ? "проверка" : "починка") + " не считает её ошибкой", GameUpdate.Check(new List<GameFile> { one }, game, known, full).Download.Count == 0);
+            Check("гильза: и в игре официального лаунчера", FileCheck.Compare(CasingList(one), game).Ok);
+            var next = entry(Dictionary(a, dot, shell, b, dust, extra, Picture("new", 10, 9)));
+            var plan = GameUpdate.Check(new List<GameFile> { next }, game, known);
+            Check("гильза: обновление находится, файл не принят за изменённый игроком", plan.Download.Count == 1 && plan.Own.Count == 0);
+
+            var broken = (byte[])made.Clone(); broken[made.Length - 60] ^= 1; put(broken); // портим соседнюю картинку, размер прежний
+            Check("гильза: повреждение рядом найдено", GameUpdate.Check(new List<GameFile> { one }, game, known, new FullCheck()).Download.Count == 1 && !FileCheck.Compare(CasingList(one), game).Ok);
+            broken = Dictionary(a, dot0, Picture("GunShell", 100, 21), b, dust0, extra); put(broken);
+            Check("гильза: повреждение самой гильзы найдено", GameUpdate.Check(new List<GameFile> { one }, game, known, new FullCheck()).Download.Count == 1);
+
+            put(made); File.SetLastWriteTimeUtc(live, DateTime.UtcNow);
+            Check("гильза: возврат байт в байт, с прежней датой", OldCasing.Set(game, false, one) == null && holds(official) && File.GetLastWriteTimeUtc(live) == date);
+            clean(); put(made);
+            Check("гильза: сделанная вручную узнаётся и возвращается без сохранённой копии", OldCasing.IsOurs(live, one.Hash) && OldCasing.Set(game, false, one) == null && holds(official) && File.GetLastWriteTimeUtc(live) == date);
+            put(made); File.Delete(newSet);
+            Check("гильза: вернуть нечем, файл не тронут", OldCasing.Set(game, false, one) != null && holds(made));
+
+            put(official);
+            Check("гильза: без _future хватает официальной суммы и сохранённой копии", OldCasing.Set(game, true, one) == null && holds(made) && OldCasing.Set(game, false, null) == null && holds(official));
+            Check("гильза: без _future и списка файл не трогаем", OldCasing.Set(game, true, null) != null && holds(official));
+            File.WriteAllBytes(newSet, Dictionary(shell, dust, dot, b));
+            var mod = Dictionary(a, dot, Picture("gunshell", 400, 99), b, dust, extra); put(mod);
+            Check("гильза: мод игрока не тронут", OldCasing.Set(game, true, one) != null && holds(mod) && OldCasing.Set(game, false, one) == null && holds(mod));
+
+            foreach (var bad in new[] { new byte[0], new byte[] { 1, 2, 3 }, official.Take(official.Length - 5).ToArray(), official.Concat(new byte[4]).ToArray(), Dictionary(a, b), Dictionary(a, dot, shell, shell, dust) })
+            {
+                put(bad);
+                Check("гильза: неизвестный файл на " + bad.Length + " байт не тронут", OldCasing.Set(game, true, one) != null && holds(bad) && OldCasing.Set(game, false, one) == null && holds(bad) && !OldCasing.IsOurs(live, one.Hash));
+            }
+            put(official); File.WriteAllBytes(oldSet, new byte[] { 5 });
+            Check("гильза: испорчен старый набор, файл не тронут", OldCasing.Set(game, true, one) != null && holds(official));
+            File.Delete(oldSet); var said = OldCasing.Set(game, true, one);
+            Check("гильза: нет старого набора, причина понятна", said != null && said.Contains("effectsPC.txd_default") && holds(official));
+            Check("гильза: снятой галочке он не нужен", OldCasing.Set(game, false, one) == null && holds(official));
+            File.WriteAllBytes(oldSet, Dictionary(dust0, a, shell0, dot0));
+            File.SetAttributes(live, FileAttributes.ReadOnly);
+            Check("гильза: файл «только чтение» заменяется", OldCasing.Set(game, true, one) == null && holds(made));
+
+            File.Delete(live); Check("гильза: нет самого файла, запуску это не мешает", OldCasing.Set(game, true, one) == null);
+            put(official); Particles.TrySet(true);
+            Check("гильза: Rodina не затрагивается", OldCasing.Update(Project.All[1], game, home) == null && holds(official));
+            if (Launch.IsGameRunning()) { Check("гильза: пока запущена игра, файл не меняется", OldCasing.Update(Project.All[0], game, home) == null && holds(official)); return; }
+            File.Copy(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "FakeGame.exe"), Path.Combine(game, Launch.GameExe));
+            var start = new GameStart { Project = Project.All[0], Game = game, Arguments = "x", Dlls = new List<string>() };
+            RunFake(game, () => { using (start.Run(home)) { } });
+            Check("гильза: заменена перед запуском", start.CasingProblem == null && holds(made));
+            if (Launch.IsGameRunning()) return;
+            Particles.TrySet(false); File.Delete(Path.Combine(game, "started.txt"));
+            RunFake(game, () => { using (start.Run(home)) { } });
+            Check("гильза: возвращена перед запуском", start.CasingProblem == null && holds(official));
+        }
+        finally { Particles.KeyPath = realKey; OldCasing.Store = realStore; Registry.CurrentUser.DeleteSubKeyTree(root, false); }
+    }
+
+    static string CasingList(GameFile f)
+    {
+        return "{\"data\":[{\"type\":\"dir\",\"name\":\"models\",\"data\":[{\"type\":\"file\",\"name\":\"effectsPC.txd\",\"size\":" + f.Size + ",\"date_change\":1,\"hash\":\"" + f.Hash + "\"}]}]}";
+    }
 
     static void OldParticles()
     {

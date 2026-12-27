@@ -121,7 +121,7 @@ namespace OpenLauncher
         }
 
         private static readonly string[] LauncherFolders = { Portable.GameFolderName, Portable.ProfileFolder, GameUpdate.StageFolder, GameUpdate.BackupFolder,
-            Graphics.StoreFolder, ModernCore.StoreFolder, MoonLoader.StoreFolder };
+            Graphics.StoreFolder, ModernCore.StoreFolder, MoonLoader.StoreFolder, OldCasing.StoreFolder };
 
         private static bool IsLauncherFile(string path, string program)
         {

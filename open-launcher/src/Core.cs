@@ -678,8 +678,8 @@ namespace OpenLauncher
         {
             if (UserFiles.Contains(file.Extension)) return true;
             object v;
-            if (official.TryGetValue("size", out v) && (v is int || v is long) && Convert.ToInt64(v) != file.Length) return false;
             var hash = Text(official, "hash");
+            if (official.TryGetValue("size", out v) && (v is int || v is long) && Convert.ToInt64(v) != file.Length) return OldCasing.IsOurs(file.FullName, hash);
             return hash == null || !Code.Contains(file.Extension) || Md5(file.FullName).Equals(hash, StringComparison.OrdinalIgnoreCase);
         }
 

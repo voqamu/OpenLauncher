@@ -405,9 +405,10 @@ namespace OpenLauncher
             particlesBox = new CheckBox
             {
                 Content = "Старые частицы",
-                ToolTip = "Кровь, искры и дым как до Arizona Future.\nТо же, что «Эффекты частиц: Классические» в настройках игры"
+                ToolTip = "Кровь, искры, дым и гильзы как до Arizona Future.\nВключает в игре «Эффекты частиц: Классические», а старую гильзу берёт из файлов самой игры"
             };
             // Click, а не Checked: когда галочку меняет ShowParticles, писать ничего не нужно.
+            // Гильза меняется перед запуском игры, см. GameStart.Run: тогда учтётся и выбор, сделанный в самой игре.
             particlesBox.Click += (s, e) =>
             {
                 var old = particlesBox.IsChecked == true;
@@ -1449,7 +1450,7 @@ namespace OpenLauncher
                 if (noScripts) RestoreScripts(process == null ? null : GameProcess.Open(process.Id));
                 Watch(start.Record, process);
                 RememberNick();
-                Say("Игра запускается" + (noScripts ? " без скриптов" : "") + ": " + server.Name + ", ник " + settings.Nick + "." + (start.Dlls.Count > 0 ? " Загружено DLL: " + start.Dlls.Count + "." : ""));
+                Say("Игра запускается" + (noScripts ? " без скриптов" : "") + ": " + server.Name + ", ник " + settings.Nick + "." + (start.Dlls.Count > 0 ? " Загружено DLL: " + start.Dlls.Count + "." : "") + (start.CasingProblem == null ? "" : " Гильзу поменять не удалось: " + start.CasingProblem + "."));
                 if (settings.CloseAfterStart)
                 {
                     if (settings.KeepWindow) Window.WindowState = WindowState.Minimized; // закрытый лаунчер не сможет следить за окном игры

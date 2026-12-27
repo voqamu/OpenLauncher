@@ -61,6 +61,9 @@ namespace OpenLauncher
         /// <summary>Запись об этом запуске, по ней потом разбирается вылет.</summary>
         public GameRun Record { get; private set; }
 
+        /// <summary>Почему не удалось поменять гильзу, см. OldCasing.cs. Обычно null.</summary>
+        public string CasingProblem { get; private set; }
+
         /// <param name="noScripts">Один раз без MoonLoader, см. NoScripts.cs. Вернуть его должен тот, кто запускал: NoScripts.WaitAndRestore.</param>
         /// <returns>Запущенная игра или null, если следить за ней не удалось.</returns>
         public GameProcess Run(string launcher, bool noScripts = false)
@@ -72,6 +75,7 @@ namespace OpenLauncher
                 NoScripts.Restore(launcher); // прошлый запуск без скриптов мог прерваться
                 NoScripts.RestoreLeft(Game);
             }
+            CasingProblem = OldCasing.Update(Project, Game, launcher);
             GameProcess process;
             try { process = Dlls.Count == 0 ? Launch.Start(Game, Arguments, Variables) : Preload.Start(Game, Arguments, Dlls, Variables); }
             catch

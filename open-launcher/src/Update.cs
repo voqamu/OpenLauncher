@@ -214,9 +214,9 @@ namespace OpenLauncher
         private static bool IsSame(string path, long size, long date, string hash, bool full)
         {
             var info = new FileInfo(path);
-            if (info.Length != size) return false;
+            if (info.Length != size) return OldCasing.IsOurs(path, hash);
             if (!full && !FileCheck.IsCode(path) && Math.Abs((info.LastWriteTimeUtc - Epoch).TotalSeconds - date) <= 2) return true;
-            try { return FileCheck.Md5(path).Equals(hash, StringComparison.OrdinalIgnoreCase); }
+            try { return FileCheck.Md5(path).Equals(hash, StringComparison.OrdinalIgnoreCase) || OldCasing.IsOurs(path, hash); }
             catch (IOException e)
             {
                 var code = e.HResult & 0xFFFF;
