@@ -1,6 +1,16 @@
 # Open Launcher
 
-Неофициальный лаунчер Arizona RP и Rodina RP с открытым исходным кодом. Не связан с командой Arizona Games.
+[![Выпуск](https://img.shields.io/github/v/release/voqamu/OpenLauncher?label=release&color=ff8a3d)](https://github.com/voqamu/OpenLauncher/releases/latest)
+[![Лицензия GPL 3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+![Windows 10 и 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)
+
+**Русский** | [English](README.en.md)
+
+Неофициальный лаунчер Arizona RP и Rodina RP с открытым исходным кодом: онлайн и пинг серверов, скачивание и починка игры, MoonLoader с библиотеками и портативный режим. Один файл, без установки и прав администратора.
+
+![Окно Open Launcher: список серверов с онлайном и пингом, настройки игры и кнопка «Играть»](docs/launcher.png)
+
+> **Важно.** Лаунчер не связан с командой Arizona Games. Скачивайте его только [со страницы выпусков](https://github.com/voqamu/OpenLauncher/releases/latest). У файла нет цифровой подписи, поэтому Windows может показать предупреждение: [что с ним делать](#если-windows-предупреждает-о-неизвестном-издателе).
 
 ## Что умеет
 

@@ -1,0 +1,79 @@
+# Open Launcher
+
+[![Release](https://img.shields.io/github/v/release/voqamu/OpenLauncher?label=release&color=ff8a3d)](https://github.com/voqamu/OpenLauncher/releases/latest)
+[![GPL 3.0 license](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)
+
+[Русский](README.md) | **English**
+
+An unofficial open-source launcher for Arizona RP and Rodina RP: server list with player counts and ping, game download and repair, MoonLoader with libraries, and a portable mode. A single file, no installation and no administrator rights. The interface is in Russian only.
+
+![Open Launcher window: server list with player counts and ping, game settings and the Play button](docs/launcher.png)
+
+> [!IMPORTANT]
+> This launcher is not affiliated with the Arizona Games team. Download it only from the [releases page](https://github.com/voqamu/OpenLauncher/releases/latest). The file has no digital signature, so Windows may show a warning: [what to do about it](#if-windows-warns-about-an-unknown-publisher).
+
+## Features
+
+- **Download the game from scratch** into the launcher folder and keep it updated. A game installed by the official launcher is still updated by that launcher.
+- **[Portable mode](#portable-mode):** the launcher, the game and its settings live in one folder.
+- **MoonLoader and mods:** installs MoonLoader with popular libraries, turns scripts on and off, and shows which libraries they are missing.
+- **Repair («Починить игру»):** finds damaged and missing files and downloads only those.
+- **Reset («Сбросить игру»):** moves MoonLoader, scripts and mods to a backup folder and gives you a clean game.
+- **Launcher updates:** it notices a new version by itself, but installs it only when you press the button.
+
+There are also favourite servers, several saved nicknames, desktop shortcuts to a chosen server and game launch settings.
+
+## Download
+
+You need Windows 10 (version 1903 or newer) or Windows 11.
+
+1. Open the [latest release](https://github.com/voqamu/OpenLauncher/releases/latest).
+2. Under **Assets**, click `OpenLauncher.exe`. You do not need the "Source code" archives to play.
+3. Create a separate folder for the launcher, for example `C:\Games\OpenLauncher`, and move the file there. Do not run it from Downloads or put it in `Program Files`: it keeps its settings next to itself.
+4. Run `OpenLauncher.exe`.
+
+### If Windows warns about an unknown publisher
+
+The file has no paid digital signature, so Windows may show "Windows protected your PC". If you downloaded the file from this page, click "More info", then "Run anyway". Your browser may also ask you to confirm the download.
+
+To check that the file has not been tampered with, compare its checksum with the one in the release description. Open PowerShell in the launcher folder and run:
+
+```powershell
+Get-FileHash .\OpenLauncher.exe
+```
+
+If you would rather not run a prebuilt file, build it yourself with `open-launcher\build.cmd`: Windows already has everything it needs.
+
+### Updating
+
+The launcher notices new releases by itself and offers to update. You can also do it by hand: close the launcher and replace `OpenLauncher.exe` with the new file. Your settings are stored separately and will be kept.
+
+## Portable mode
+
+Use it to keep the game together with the launcher: move both to another drive or computer as one folder, or play a separate copy without touching your main one.
+
+**How to turn it on.** There is no switch: the mode works when the game is inside the launcher folder. There are two ways:
+
+- click «Скачать игру в папку лаунчера» (download the game to the launcher folder) in the «Портативный режим» section;
+- or close the game and copy its `arizona` folder into a `game` folder next to `OpenLauncher.exe`, so that you get `game\arizona\gta_sa.exe`.
+
+Start the game from the launcher, not from `gta_sa.exe`.
+
+**What moves with the folder:** the game itself, scripts and mods, launcher settings, and the settings, chat logs and screenshots that the game writes to the `profile` folder instead of Documents.
+
+**What does not move:** whatever the game keeps in the Windows registry, including chat settings and auto-login. On another computer you will have to set these up again and recreate your server shortcuts.
+
+**Do not give this folder to others:** `profile` contains your chat history and screenshots, and possibly login data.
+
+If Documents has been moved on your computer, for example to OneDrive, the `profile` folder does not work, and the launcher warns you before starting the game.
+
+## More
+
+A detailed description of the settings and of everything the program does on your computer is available in Russian: [open-launcher/README.md](open-launcher/README.md).
+
+## License
+
+Copyright (C) 2026 Open Launcher contributors
+
+[GNU GPL version 3](LICENSE) only (`GPL-3.0-only`). You may use, modify and share the launcher, but if you share your version, you must publish its source code under the same terms. No warranty.
