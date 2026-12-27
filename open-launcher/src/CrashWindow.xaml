@@ -11,7 +11,7 @@
     </StackPanel>
 
     <StackPanel DockPanel.Dock="Bottom">
-      <TextBlock x:Name="Copied" Text="Разбор сделан на этом компьютере, журналы никуда не отправляются." Foreground="{DynamicResource Muted}" FontSize="13" Margin="0,12,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+      <TextBlock x:Name="Copied" Text="Разбор сделан на этом компьютере, лаунчер ничего не отправляет." Foreground="{DynamicResource Muted}" FontSize="13" Margin="0,12,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
       <DockPanel Margin="0,12,0,0">
         <Button x:Name="Copy" Content="Скопировать отчёт" DockPanel.Dock="Left"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

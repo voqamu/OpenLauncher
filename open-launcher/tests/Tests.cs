@@ -1100,6 +1100,19 @@ static class Tests
         logs(good, start + at(200) + " | [info] CEF server message: crash at casino\n"); Check("разбор: текст из интерфейса не сбой", read(0, null).Kind == EndKind.Normal);
         logs(good, start + at(100) + " | [error] Exception at 0x1\n" + at(299) + " | [info] ExitProcess intercepted, exit code 0\n"); Check("разбор: пережитый сбой не вылет", read(0, null).Kind == EndKind.Normal);
 
+        // Так игра записывает вылет сама: сначала строка без имени файла, потом с именем.
+        Func<string, string> own = module => at(297) + " | [info] Exception c0000005(0) at 0x123\n" + at(297) + " | [info] EAX: 0\tECX: 0\n" + at(297) + " | [info] Save last crash info to file crashlog/last_crash.json\n" + at(297) + " | [info] Find crash module: ; offset: 20\n" + at(297) + " | [info] Find crash module: " + module + "; offset: 20\n" + at(297) + " | [info] Send crash\n" + at(310) + " | [info] GAMELOG sent\n";
+        logs(good, start + own("Extra.asi")); c = read(1, null);
+        Check("разбор: отчёт игры называет плагин", c.Kind == EndKind.Crash && c.Culprit == "Extra.asi" && c.Facts.Any(f => f.Contains("0xc0000005") && f.Contains("0x20")) && c.Facts.Any(f => f.Contains("вылетела через 4 мин")), c.Verdict + string.Join("|", c.Facts));
+        logs(good, start + string.Concat(Enumerable.Repeat(at(290) + " | [error] CFileLoader::LoadObject: rejected model 1 (x)\n", 300)) + own(Launch.GameExe)); c = read(null, null);
+        Check("разбор: игра не загрузила свои данные", c.Who == CulpritKind.Unknown && c.Facts.Any(f => f.Contains("моделей: 300")) && c.Advice[0].Contains("ещё раз") && !c.Advice.Any(a => a.Contains("ModernCore")), string.Join("|", c.Facts.Concat(c.Advice)));
+        File.WriteAllText(Path.Combine(game, "ModernCore.asi"), "x"); Check("разбор: совет про ModernCore, только если он стоит", read(null, null).Advice.Any(a => a.Contains("ModernCore")) && read(null, null).Who == CulpritKind.Unknown); File.Delete(Path.Combine(game, "ModernCore.asi"));
+        logs(null, null); Directory.CreateDirectory(Path.Combine(game, "crashlog")); var brief = Path.Combine(game, @"crashlog\last_crash.json");
+        Action<int, string> json = (s, played) => File.WriteAllText(brief, "{\"module_name\":\"Extra.asi\",\"module_offset\":\"0x00000020\",\"playtime\":\"" + played + "\",\"timestamp\":\"" + started.AddSeconds(s).ToString("yyyy-MM-ddTHH:mm:ss") + "Z\"}");
+        json(290, "00:04:45"); c = read(null, null); Check("разбор: краткий отчёт игры без журнала", c.Kind == EndKind.Crash && c.Culprit == "Extra.asi", c.Kind + c.Verdict);
+        json(290, "00:00:10"); Check("разбор: отчёт о другом запуске не подходит", read(null, null).Kind == EndKind.Normal);
+        File.WriteAllText(brief, "{испорчено"); Check("разбор: испорченный отчёт не мешает", read(null, null).Kind == EndKind.Normal); File.Delete(brief);
+
         // Журнал остался от другого запуска.
         logs(good + died(296, "Первый", "0A000010", "attempt to call a nil value"), start); File.SetLastWriteTimeUtc(ml, started.AddMinutes(-1));
         Check("разбор: старый журнал не читается", read(0xC0000005, null).Who == CulpritKind.Unknown);

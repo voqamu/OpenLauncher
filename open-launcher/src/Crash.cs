@@ -4,7 +4,8 @@
 //   - код, с которым закрылась игра;
 //   - записи Windows о сбоях (журнал «Приложение», события 1000 и 1002);
 //   - moonloader\moonloader.log: какой скрипт загружался или остановился с ошибкой;
-//   - !GAMELOG.txt: журнал самой игры, в нём видно обычный выход.
+//   - !GAMELOG.txt: журнал самой игры, в нём видно обычный выход и место сбоя;
+//   - папка crashlog: отчёт, который игра пишет при вылете. Windows о таком вылете обычно не знает.
 // Чат-логи не открываются. Ничего никуда не отправляется.
 //
 // Ошибка скрипта сама по себе игру не роняет, поэтому виновником он называется, только если всё случилось почти сразу.
@@ -149,26 +150,32 @@ namespace OpenLauncher
             var scriptLog = run.Shared || run.NoScripts ? null : LogFile.Read(Path.Combine(Mods.FolderOf(game), MoonLoader.LogName), run.Started);
 
             var mark = gameLog == null ? null : GameMark.Find(gameLog);
+            if (mark == null && !run.Shared) mark = GameMark.FromReport(game, run.Started); // журнала может не быть
             var closed = gameLog != null && gameLog.Lines.Skip(mark == null ? 0 : mark.Line).Any(l => Regex.IsMatch(l, @"ExitProcess intercepted, exit code 0\b"));
             report.Kind = KindOf(exit, record, mark != null, closed);
             if (report.Kind == EndKind.Normal || report.Kind == EndKind.Unclear) return report;
 
             report.CanSkipScripts = !run.NoScripts && MoonLoader.IsInstalled(game);
             var moment = record != null ? record.Time.ToLocalTime().TimeOfDay : mark != null ? mark.Time : gameLog != null ? gameLog.Last : ended != null ? ended.Value.ToLocalTime().TimeOfDay : (TimeSpan?)null;
-            if (ended != null) report.Facts.Add((report.Kind == EndKind.Hang ? "Игра проработала " : "Игра закрылась через ") + Length(ended.Value - run.Started) + (report.Kind == EndKind.Hang ? "." : " после запуска."));
+            // Игра может ещё долго показывать окно с ошибкой, поэтому время сбоя точнее, чем время закрытия.
+            if (record == null && mark != null) report.Facts.Add("Игра вылетела через " + Length(TimeSpan.FromSeconds(Before(mark.Time, run.Started.ToLocalTime().TimeOfDay))) + " после запуска.");
+            else if (ended != null) report.Facts.Add((report.Kind == EndKind.Hang ? "Игра проработала " : "Игра закрылась через ") + Length(ended.Value - run.Started) + (report.Kind == EndKind.Hang ? "." : " после запуска."));
 
             var module = Module(record, mark, game);
             var place = module == null ? Place.Unknown : PlaceOf(module, game, official);
             if (module != null) report.Facts.Add((record != null ? "Windows записала сбой в файле " : "В журнале игры сбой отмечен в файле ") + Path.GetFileName(module) + Explain(place) + ".");
-            var code = record != null && record.Code.Length > 0 ? record.Code : exit != null && exit > 0xFFFF ? exit.Value.ToString("x8") : "";
-            if (code.Length > 0) report.Facts.Add("Код ошибки: 0x" + code + CodeText(code) + (record != null && record.Offset.Length > 0 ? ", смещение 0x" + record.Offset : "") + ".");
+            var code = record != null && record.Code.Length > 0 ? record.Code : record == null && mark != null && mark.Code.Length > 0 ? mark.Code : exit != null && exit > 0xFFFF ? exit.Value.ToString("x8") : "";
+            if (code.Length > 0) report.Facts.Add("Код ошибки: 0x" + code + CodeText(code) + (record != null && record.Offset.Length > 0 ? ", смещение 0x" + record.Offset : record == null && mark != null && mark.Offset.Length > 0 ? ", смещение 0x" + mark.Offset : "") + ".");
+            var rejected = gameLog == null ? 0 : gameLog.Lines.Count(l => l.Contains("LoadObject: rejected model"));
+            var broken = rejected >= 100;
+            if (broken) report.Facts.Add("Перед вылетом игра не приняла моделей: " + rejected + ". Похоже, её данные загрузились не полностью.");
 
             var scripts = scriptLog == null ? null : ScriptLog.Parse(scriptLog.Lines);
             var suspect = scripts == null ? null : scripts.Suspect(moment, NearSeconds);
             if (scripts != null) report.Facts.AddRange(scripts.Facts(moment, NearSeconds));
             if (run.NoScripts) report.Facts.Add("Скрипты в этот раз были выключены, значит, дело не в них.");
             if (run.Shared) report.Facts.Add("Одновременно работала ещё одна игра. Журналы у них общие, поэтому в разбор не вошли.");
-            Decide(report, module == null ? "" : Path.GetFileName(module), place, suspect);
+            Decide(report, module == null ? "" : Path.GetFileName(module), place, suspect, broken, ModernCoreIn(game));
             return report;
         }
 
@@ -214,7 +221,15 @@ namespace OpenLauncher
 
         // ---------- Кто виноват ----------
 
-        private static void Decide(CrashReport report, string module, Place place, ScriptLog.Trouble suspect)
+        private static bool ModernCoreIn(string game)
+        {
+            try { return ModernCore.Installed(game).Count > 0; }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        /// <param name="broken">Игра загрузила свои данные не полностью.</param>
+        private static void Decide(CrashReport report, string module, Place place, ScriptLog.Trouble suspect, bool broken, bool modernCore)
         {
             const string try1 = "Нажмите «Запустить без скриптов». Если игра перестанет вылетать, дело в скриптах: выключите их в окне «Моды» и включайте по одному.";
             const string repair = "Нажмите «Починить игру»: лаунчер проверит файлы игры и заменит повреждённые.";
@@ -251,6 +266,8 @@ namespace OpenLauncher
             else
             {
                 report.Verdict = "Из-за чего, определить не удалось.";
+                if (broken) report.Advice.Add("Запустите игру ещё раз: такой сбой при загрузке бывает разовым.");
+                if (modernCore) report.Advice.Add("Если вылеты повторяются, выключите ModernCore: это бета, и она вмешивается в графику.");
                 if (report.CanSkipScripts) report.Advice.Add(try1);
                 report.Advice.Add(repair);
             }
@@ -397,16 +414,48 @@ namespace OpenLauncher
     }
 
     /// <summary>
-    /// Запись о сбое в журнале игры. Точный вид такой записи нигде не описан, поэтому признаки берутся с запасом:
-    /// слова об исключении и строки вида «файл.dll+0x1234» рядом с ними.
+    /// Запись о сбое в журнале игры. Сейчас игра пишет «Exception c0000005(0) at 0x...» и «Find crash module: файл; offset: ...».
+    /// Этот вид нигде не описан и может поменяться, поэтому подходят и другие слова об исключении и строки вида «файл.dll+0x1234».
     /// </summary>
     internal sealed class GameMark
     {
         public int Line;
         public TimeSpan Time;
         public List<string> Modules = new List<string>();
+        public string Code = "", Offset = "";
 
-        private static readonly Regex Crash = new Regex(@"unhandled exception|exception (code|address|at)\b|access violation|\bcrash(ed)?( at| in|:| address| report)|\b(0x)?c0000005\b", RegexOptions.IgnoreCase);
+        private static readonly Regex CodeText = new Regex(@"exception (?:0x)?([0-9a-f]{8})\b", RegexOptions.IgnoreCase);
+        private static readonly Regex Named = new Regex(@"Find crash module: ([^;\\/:]+); offset: (?:0x)?([0-9a-f]{1,16})\b", RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// Краткий отчёт crashlog\last_crash.json. Игра удаляет его при следующем запуске.
+        /// null, если его нет или он не об этом запуске: время вылета минус время в игре должно совпасть с запуском.
+        /// </summary>
+        public static GameMark FromReport(string game, DateTime started)
+        {
+            try
+            {
+                var file = new FileInfo(Path.Combine(game, "crashlog", "last_crash.json"));
+                if (!file.Exists || file.Length > 100000) return null;
+                var data = Json.Parse(File.ReadAllText(file.FullName));
+                if (data == null) return null;
+                DateTime time; TimeSpan played;
+                if (!DateTime.TryParse(FileCheck.Text(data, "timestamp"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out time)) return null;
+                if (!TimeSpan.TryParse(FileCheck.Text(data, "playtime"), CultureInfo.InvariantCulture, out played)) return null;
+                if (Math.Abs((time - played - started).TotalSeconds) > 60) return null;
+                var mark = new GameMark { Time = time.ToLocalTime().TimeOfDay };
+                var module = FileCheck.Text(data, "module_name");
+                if (FileCheck.IsSafeName(module)) mark.Modules.Add(module);
+                var offset = Regex.Match(FileCheck.Text(data, "module_offset") ?? "", @"\A(?:0x)?([0-9a-fA-F]{1,16})\z");
+                mark.Offset = offset.Groups[1].Value.ToLowerInvariant();
+                return mark;
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+            catch (FormatException) { return null; }
+        }
+
+        private static readonly Regex Crash = new Regex(@"unhandled exception|exception (code|address|at|(0x)?[0-9a-f]{8})\b|access violation|\bcrash(ed)?( at| in|:| address| report)|\b(0x)?c0000005\b", RegexOptions.IgnoreCase);
         // Обычные строки каждого запуска и сообщения интерфейса, где может быть любой текст.
         private static readonly Regex Usual = new Regex(@"crashlog|crashes\.asi|ExceptionFilter|exception handler|AntiCrasher|CEF|\bHook\b", RegexOptions.IgnoreCase);
         private static readonly Regex Module = new Regex(@"(?<![\w.$-])([\w$@.()-]+\.(?:asi|dll|exe|cleo|sf))""?\s*[+!:]\s*(?:0x)?[0-9a-f]+", RegexOptions.IgnoreCase);
@@ -418,6 +467,15 @@ namespace OpenLauncher
             // Одно сообщение может занимать несколько строк: берём первую.
             while (line > 0 && Crash.IsMatch(log.Lines[line - 1]) && !Usual.IsMatch(log.Lines[line - 1])) line--;
             var mark = new GameMark { Line = line, Time = log.Lines.Take(line + 1).Reverse().Select(LogFile.Time).FirstOrDefault(t => t != null) ?? log.Last };
+            mark.Code = CodeText.Match(log.Lines[line]).Groups[1].Value.ToLowerInvariant();
+            // Игра сама назвала файл: он важнее всех остальных рядом.
+            var named = log.Lines.Skip(line).Take(60).Select(l => Named.Match(l)).FirstOrDefault(m => m.Success);
+            if (named != null)
+            {
+                mark.Modules.Add(named.Groups[1].Value);
+                mark.Offset = named.Groups[2].Value.ToLowerInvariant();
+                return mark;
+            }
             foreach (var l in log.Lines.Skip(line).Take(60).Where(l => !Usual.IsMatch(l)))
                 foreach (Match m in Module.Matches(l))
                     if (!mark.Modules.Contains(m.Groups[1].Value, StringComparer.OrdinalIgnoreCase)) mark.Modules.Add(m.Groups[1].Value);
