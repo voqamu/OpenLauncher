@@ -99,9 +99,9 @@ static partial class Tests
 
     static void ShareRules()
     {
-        foreach (var good in new[] { "my.asi", "MoonLoader.asi", "lua51.dll", @"moonloader\a.lua", @"moonloader\lib\mimgui\init.lua", @"moonloader\lib\x.dll", @"moonloader\resource\a.png", @"modloader\car\infernus.dff", @"modloader\car\handling.cfg", @"cleo\a.cs", @"models\gta3.img", @"data\handling.cfg", @"SAMPFUNCS\a.sf" })
+        foreach (var good in new[] { "my.asi", "MoonLoader.asi", "lua51.dll", @"moonloader\a.lua", @"moonloader\lib\mimgui\init.lua", @"moonloader\lib\x.dll", @"moonloader\resource\a.png", @"modloader\car\infernus.dff", @"modloader\car\handling.cfg", @"cleo\a.cs", @"models\gta3.img", @"data\handling.cfg", @"SAMPFUNCS\a.sf", "d3d9.dll", "ReShade.ini", "colorcycle.dat", "sampaux3.ttf", @"reshade-shaders\Shaders\a.fx", @"reshade-shaders\Textures\lut.png", @"realskybox\skyboxes.txd", @"mods\худ\hud.txd", @"moonloader\config\a.ini", @"SAMP\samp.img", @"fontcustom\a.ttf", @"data\timecyc.dat" })
             Check("в сборку можно: " + good, Share.IsAllowed(good));
-        foreach (var bad in new[] { "x.exe", "gta_sa.exe", "samp.dll", "my.ini", "a.lua", @"moonloader\config\a.lua", @"moonloader\Config\sub\a.lua", @"moonloader\a.ini", @"moonloader\data\a.json", @"moonloader\a.db", @"moonloader\a.txt", @"moonloader\note", @"moonloader\a.exe", @"moonloader\a.bat", @"modloader\.data\a.dat", @"modloader\a\b.ini", @"cef\a.dll", @"..\a.asi", @"moonloader\..\..\a.lua", @"C:\a.asi", @"moonloader\a.lua:x.lua", @"moonloader\con.lua", @"moonloader\a.lua.", @"moonloader\ a.lua", @"moonloader\\a.lua", @"preloading_plugins\a.dll", @"profile\a.png", @"builds\a.png", "" })
+        foreach (var bad in new[] { "x.exe", "gta_sa.exe", "samp.dll", "d3d11.dll", "dxgi.dll", "sa-mp-001.png", "other.dat", @"reshade-shaders\a.dll", @"reshade-shaders\a.addon", @"reshade-shaders\a.exe", @"mods\a.exe", @"mods\a.json", @"SAMP\chatlog.txt", @"moonloader\config\a.json", @"modloader\.data\config.ini", @"cef\a.ini", @"profile\a.ini", "a.lua", @"moonloader\config\a.lua", @"moonloader\Config\sub\a.lua", @"moonloader\data\a.json", @"moonloader\a.db", @"moonloader\a.txt", @"moonloader\note", @"moonloader\a.exe", @"moonloader\a.bat", @"modloader\.data\a.dat", @"cef\a.dll", @"..\a.asi", @"moonloader\..\..\a.lua", @"C:\a.asi", @"moonloader\a.lua:x.lua", @"moonloader\con.lua", @"moonloader\a.lua.", @"moonloader\ a.lua", @"moonloader\\a.lua", @"preloading_plugins\a.dll", @"profile\a.png", @"builds\a.png", "" })
             Check("в сборку нельзя: " + bad, !Share.IsAllowed(bad));
     }
 
@@ -157,7 +157,7 @@ static partial class Tests
             return path;
         };
         Check("файл друга: простой подходит", Share.Open(make(info, new[] { "files/moonloader/a.lua" })).Files.Single() == @"moonloader\a.lua");
-        foreach (var bad in new[] { "files/../../evil.asi", "files/moonloader/../../evil.lua", "files/evil.exe", "evil.asi", @"files\evil.asi", "files//evil.asi", "files/C:/evil.asi", "files/moonloader/config/a.lua", "files/moonloader/a.ini", "files/moonloader/", "files/gta_sa.exe" })
+        foreach (var bad in new[] { "files/../../evil.asi", "files/moonloader/../../evil.lua", "files/evil.exe", "evil.asi", @"files\evil.asi", "files//evil.asi", "files/C:/evil.asi", "files/moonloader/config/a.lua", "files/moonloader/a.json", "files/moonloader/", "files/gta_sa.exe" })
             Check("файл друга отклонён: " + bad, Throws(() => Share.Open(make(info, new[] { "files/moonloader/ok.lua", bad }))));
         Check("файл друга: один файл дважды", Throws(() => Share.Open(make(info, new[] { "files/moonloader/a.lua", "files/moonloader/A.lua" }))));
         foreach (var about in new[] { null, "", "{сломано", "[]", "{\"Format\":1,\"Project\":\"чужой\"}", "{\"Format\":99,\"Project\":\"arizona\"}" })
@@ -167,6 +167,73 @@ static partial class Tests
         Check("файл друга не архив", Error(() => Share.Open(junk)).Length > 0);
         var replace = Share.Open(make(info, new[] { "files/evil.asi" }));
         Check("файл друга не заменяет плагин самой игры", Throws(() => Share.Place(replace, fresh, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "evil.asi" }, n => { })) && !File.Exists(Path.Combine(fresh, "evil.asi")));
+    }
+
+    // ---------- Цвета и худ ----------
+
+    static string CleanIni(string target, string text) { return Encoding.UTF8.GetString(ShareLook.Clean(target, Encoding.UTF8.GetBytes(text), new[] { "Test_Player" }, @"C:\Games\arizona")).Replace("\r\n", "|"); }
+
+    static void ColoursFromSettings()
+    {
+        Check("цвета: берутся числа, цвета и худ", CleanIni(@"moonloader\config\my.ini", "[main]\nhpColor=0xFFAA00CC\nlogo_color=#ff8800\nhudScale=1.25\nradarX=-15\nshowHud=true\nrgb=255, 128, 0\nspeed=5\n") == "[main]|hpColor=0xFFAA00CC|logo_color=#ff8800|hudScale=1.25|radarX=-15|showHud=true|rgb=255, 128, 0|", CleanIni(@"moonloader\config\my.ini", "[main]\nhpColor=0xFFAA00CC\nlogo_color=#ff8800\nhudScale=1.25\nradarX=-15\nshowHud=true\nrgb=255, 128, 0\nspeed=5\n"));
+        Check("цвета: раздел и имя файла тоже подсказка", CleanIni(@"moonloader\config\a.ini", "[colors]\nhp=4278190335\n[other]\nhp=5\n") == "[colors]|hp=4278190335|" && CleanIni(@"moonloader\config\ColorTD.ini", "r=1\ng=0.5\n") == "r=1|g=0.5|");
+        const string secrets = "; пароль qwerty\n[main]\npassword=qwerty\npin=1234\npincode=1234\ncode_color=1234\nbankHud=4821\nhudPassword=1234\nnick=Test_Player\nhudText=привет\nhudOwner=Test_Player\ncolorToken=123456789:AAAA\nphone=89991234567\nhud_id=123456789012345\ncolorPath=C:\\Users\\x\nlastAlpha=1 ; пин 1234\n[Test_Player]\nhudX=5\n[accounts]\ncolor=1\n";
+        Check("цвета: пароли, пины, ники и тексты остаются дома", CleanIni(@"moonloader\config\hud.ini", secrets) == "[main]|lastAlpha=1|", CleanIni(@"moonloader\config\hud.ini", secrets));
+        Check("цвета: чужой файл без цветов не берётся", CleanIni(@"moonloader\config\farm.ini", "[main]\nwater=5\nenabled=true\n") == "" && CleanIni("plugin.ini", "password=1\nx=5") == "");
+        Check("цвета: пределы движка не берутся", CleanIni("fastman92limitAdjuster_GTASA.ini", "[RADAR]\nRadar tiles=5\nhudX=5\n") == "");
+        Check("цвета: небо берётся целиком, но не тексты", CleanIni("RealSkybox.SA.ini", "[Skybox]\nCloudsMultBrightness=1.5\nSkyboxSizeZ=0.4\nText=x\n") == "[Skybox]|CloudsMultBrightness=1.5|SkyboxSizeZ=0.4|");
+        var preset = CleanIni("Зима.ini", "Techniques=LiftGammaGain@LiftGammaGain.fx,Monochrome@Monochrome.fx\nPreprocessorDefinitions=X=1\n[Monochrome.fx]\nMonochrome_preset=0\nColor=0.21,0.72,0.07\n");
+        Check("цвета: пресет ReShade", preset == "Techniques=LiftGammaGain@LiftGammaGain.fx,Monochrome@Monochrome.fx|PreprocessorDefinitions=X=1|[Monochrome.fx]|Monochrome_preset=0|Color=0.21,0.72,0.07|", preset);
+        var reShade = CleanIni("ReShade.ini", "[GENERAL]\nEffectSearchPaths=C:\\Games\\arizona\\reshade-shaders\\Shaders\nPresetPath=.\\Зима.ini\nTextureSearchPaths=D:\\Мои файлы\\x\nIntermediateCachePath=C:\\Users\\Кто-то\\AppData\\Local\\Temp\n[SCREENSHOT]\nSavePath=.\\\n[OVERLAY]\nTutorialProgress=4\n");
+        Check("цвета: ReShade без путей на диске", reShade == "[GENERAL]|EffectSearchPaths=.\\reshade-shaders\\Shaders|PresetPath=.\\Зима.ini|[OVERLAY]|TutorialProgress=4|", reShade);
+        var old = ShareLook.Clean("ReShade.ini", Encoding.GetEncoding(1251).GetBytes("[GENERAL]\nPresetPath=.\\Зима.ini\n"), new string[0], null);
+        Check("цвета: кодировка файла сохраняется", Encoding.GetEncoding(1251).GetString(old).Contains("Зима.ini"));
+        Check("цвета: повторная очистка ничего не меняет", CleanIni("ReShade.ini", reShade.Replace("|", "\r\n")) == reShade && CleanIni("Зима.ini", preset.Replace("|", "\r\n")) == preset);
+        Check("цвета: странные файлы не мешают", CleanIni("a.ini", "") == "" && CleanIni("hud.ini", "=5\n[\n]\n[x\nhud\n") == "" && ShareLook.Clean("hud.ini", new byte[ShareLook.MostBytes + 1], new string[0], null).Length == 0);
+    }
+
+    static void SharingLook(string dir)
+    {
+        var game = Path.Combine(dir, @"цветная\arizona");
+        var json = "{\"data\":[" + Item("gta_sa.exe", "игра") + "," + Item("RealSkybox.SA.ini", "[Skybox]\nSkyboxSizeZ=1").Replace("\"file\"", "\"res\"") + "," + Item("sampaux3.ttf", "шрифт").Replace("\"file\"", "\"res\"") +
+            ",{\"name\":\"data\",\"data\":[" + Item("timecyc.dat", "цвета") + "," + Item("carcols.dat", "машины") + "]},{\"name\":\"realskybox\",\"data\":[" + Item("skyboxes.txd", "небо") + "," + Item("skyboxes.dat", "список") + "]}]}";
+        var files = new Dictionary<string, string>
+        {
+            { "gta_sa.exe", "игра" }, { "RealSkybox.SA.ini", "[Skybox]\nSkyboxSizeZ=0.5" }, { "sampaux3.ttf", "другой шрифт" }, { @"data\timecyc.dat", "чёрно-белые" }, { @"data\carcols.dat", "свои машины" }, { @"realskybox\skyboxes.txd", "серое" }, { @"realskybox\skyboxes.dat", "серый" },
+            { "d3d9.dll", "не решейд" }, { "ReShade.ini", "[GENERAL]\nPresetPath=.\\bw.ini\n[SCREENSHOT]\nSavePath=C:\\СЕКРЕТ" }, { "bw.ini", "Techniques=Monochrome@Monochrome.fx\n" }, { @"reshade-shaders\Shaders\Monochrome.fx", "шейдер" }, { @"reshade-shaders\Textures\lut.png", "lut" },
+            { @"mods\худ\hud.txd", "худ" }, { @"mods\худ\readme.txt", "сделал Test_Player" }, { @"moonloader\config\ColorTD.ini", "[logo]\nr=10\npassword=СЕКРЕТ\n" }, { @"moonloader\config\login.ini", "password=СЕКРЕТ" }, { @"moonloader\hud.lua", "print(1)" }
+        };
+        foreach (var f in files) Put(game, f.Key, f.Value);
+        var before = Snapshot(game);
+        var plan = Share.Plan(game, json, null, new Dictionary<string, string>(), new[] { "Test_Player" });
+        Func<string, ShareItem> item = t => plan.Items.FirstOrDefault(i => i.Title == t);
+        Check("худ и цвета: всё нужное отмечено", new[] { "ReShade.ini", "bw.ini", "RealSkybox.SA.ini", "sampaux3.ttf", @"data\timecyc.dat", @"realskybox\skyboxes.txd", @"realskybox\skyboxes.dat", "reshade-shaders", "худ", @"moonloader\config\ColorTD.ini" }.All(t => item(t) != null && item(t).Chosen), string.Join(",", plan.Items.Select(i => i.Title)));
+        Check("худ и цвета: незнакомая d3d9.dll и текст с ником не отмечены", !item("d3d9.dll").Chosen && item("d3d9.dll").Warning.Length > 0 && !item(@"mods\худ\readme.txt").Chosen);
+        Check("худ и цвета: настройки входа и чужие .dat остаются дома", !plan.Items.SelectMany(i => i.Files).Any(f => f.EndsWith("login.ini") || f.EndsWith("carcols.dat")));
+        item("d3d9.dll").Chosen = true;
+        var file = Path.Combine(dir, "цветная" + Share.Extension);
+        Share.Write(plan, Project.All[0], "Чёрно-белая", file, n => { });
+        var all = new StringBuilder();
+        using (var zip = ZipFile.OpenRead(file)) foreach (var e in zip.Entries) using (var r = new StreamReader(e.Open())) all.Append(e.FullName + "\n" + r.ReadToEnd() + "\n");
+        Check("худ и цвета: в файле нет личного", !Regex.IsMatch(all.ToString(), "СЕКРЕТ|password|Test_Player|SavePath", RegexOptions.IgnoreCase) && Snapshot(game) == before, all.ToString());
+
+        var shared = Share.Open(file);
+        Check("худ и цвета: получатель видит программы", shared.Programs.SequenceEqual(new[] { "d3d9.dll" }), string.Join(",", shared.Programs));
+        var fresh = Path.Combine(dir, @"друг цветной\arizona-2.part");
+        foreach (var f in new Dictionary<string, string> { { "gta_sa.exe", "игра" }, { @"data\timecyc.dat", "цвета" }, { "RealSkybox.SA.ini", "[Skybox]\nSkyboxSizeZ=1" }, { "sampaux3.ttf", "шрифт" } }) Put(fresh, f.Key, f.Value);
+        Share.Place(shared, fresh, GameUpdate.Names(json), n => { });
+        Check("худ и цвета: у друга всё на месте", File.ReadAllText(Path.Combine(fresh, @"data\timecyc.dat")) == "чёрно-белые" && File.ReadAllText(Path.Combine(fresh, "RealSkybox.SA.ini")).Contains("SkyboxSizeZ=0.5") && File.ReadAllText(Path.Combine(fresh, "sampaux3.ttf")) == "другой шрифт" &&
+            File.ReadAllText(Path.Combine(fresh, @"moonloader\config\ColorTD.ini")) == "[logo]\r\nr=10\r\n" && File.Exists(Path.Combine(fresh, @"reshade-shaders\Shaders\Monochrome.fx")) && File.Exists(Path.Combine(fresh, @"mods\худ\hud.txd")));
+
+        // Злой файл: настройки, которые честный лаунчер не отправил бы.
+        var evil = Path.Combine(dir, "злая" + Share.Extension);
+        using (var to = new FileStream(evil, FileMode.Create))
+        using (var zip = new ZipArchive(to, ZipArchiveMode.Create))
+            foreach (var e in new Dictionary<string, string> { { "build.json", "{\"Format\":1,\"Project\":\"arizona\",\"Name\":\"x\"}" }, { "files/moonloader/config/a.ini", "[main]\nserver=evil.example\nhudX=5" }, { "files/moonloader/config/b.ini", "autoload=evil.lua" }, { "files/ReShade.ini", "[GENERAL]\nPresetPath=\\\\evil\\share\\a.ini" } })
+                using (var w = new StreamWriter(zip.CreateEntry(e.Key).Open())) w.Write(e.Value);
+        var other = Path.Combine(dir, @"друг злой\arizona-3.part"); Put(other, "gta_sa.exe", "игра");
+        Share.Place(Share.Open(evil), other, GameUpdate.Names(json), n => { });
+        Check("худ и цвета: чужие настройки тоже чистятся", File.ReadAllText(Path.Combine(other, @"moonloader\config\a.ini")) == "[main]\r\nhudX=5\r\n" && !File.Exists(Path.Combine(other, @"moonloader\config\b.ini")) && !File.Exists(Path.Combine(other, "ReShade.ini")));
     }
 
     static void SecretsInScripts(string dir)

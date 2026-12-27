@@ -213,7 +213,7 @@ namespace OpenLauncher
                     Name = Builds.FreeName(list, shared == null || shared.Info.Name.Length == 0 ? L.T("Сборка") : shared.Info.Name),
                     Info = (source == null ? L.T("Игра скачается с сервера {0}, это около 11 ГБ.", current.Title) : L.T("Займёт на диске до {0}.", Share.SizeText(size))) +
                         (free < 0 ? "" : " " + L.T("Свободно {0}.", Share.SizeText(free))) + " " + L.T("Папка: {0}", target),
-                    Warning = shared == null ? "" : L.T("Модов внутри: файлов {0}, {1}. Из них скриптов и программ: {2}. Они получат доступ к игре, вашему паролю и файлам. Ставьте, только если доверяете тому, кто прислал.", shared.Files.Count, Share.SizeText(shared.Size), shared.CodeCount)
+                    Warning = shared == null ? "" : L.T("Модов внутри: файлов {0}, {1}. Из них скриптов и программ: {2}. Они получат доступ к игре, вашему паролю и файлам. Ставьте, только если доверяете тому, кто прислал.", shared.Files.Count, Share.SizeText(shared.Size), shared.CodeCount) + (shared.Programs.Count == 0 ? "" : "\n\n" + L.T("Программы, которые загрузит игра: {0}.", Names(shared.Programs)))
                 };
                 if (!AskBuild(q)) { Say(L.T("Сборка не создавалась.")); return; }
                 if (free >= 0 && free < size + SpareSpace) throw new IOException(L.T("на диске лаунчера не хватает места, нужно {0}", Share.SizeText(size + SpareSpace)));

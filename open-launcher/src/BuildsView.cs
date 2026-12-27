@@ -130,7 +130,7 @@ namespace OpenLauncher
             window.SourceInitialized += (s, e) => LookView.TitleBar(window);
             Func<string, TextBlock> text = n => (TextBlock)window.FindName(n);
             text("Heading").Text = L.T("Поделиться сборкой «{0}»", name);
-            text("Skipped").Text = L.T("Не попадут настройки скриптов, журналы и другие личные файлы: {0}.", plan.Skipped);
+            text("Skipped").Text = L.T("Из настроек берутся только цвета, худ и графика. Не попадут остальные настройки, журналы и другие личные файлы: {0}.", plan.Skipped);
             var items = (ItemsControl)window.FindName("Items");
             items.ItemsSource = plan.Items;
             var save = (Button)window.FindName("Save");

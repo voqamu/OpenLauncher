@@ -1,7 +1,7 @@
 // «Поделиться сборкой»: один файл .olbuild с модами, без самой игры. Это обычный архив zip.
 //
 // Что попадает в файл, решает список разрешённого, а не запрещённого: незнакомое остаётся дома.
-//   - Настройки скриптов не попадают никогда: ни папка moonloader\config, ни файлы .ini, .json и другие, где бывают пароли.
+//   - Настройки скриптов целиком не попадают никогда. Из файлов .ini берутся только строки с цветами, худом и графикой, см. ShareLook.cs.
 //   - Пароль или токен могут быть вписаны и в сам скрипт. Такие файлы лаунчер отмечает и сам не добавляет.
 //   - Журналы, чат-логи, скриншоты и программы .exe тоже не попадают.
 // Чужой файл проверяется по тем же правилам: путь не выведет за пределы папки игры, а файлы самой игры с кодом не заменятся.
@@ -17,7 +17,7 @@ using System.Web.Script.Serialization;
 
 namespace OpenLauncher
 {
-    public enum ShareKind { Scripts, Libraries, Plugins, Mods, GameFiles }
+    public enum ShareKind { Scripts, Libraries, Plugins, Mods, GameFiles, Look }
 
     /// <summary>Одна строка в окне: скрипт, плагин, мод или все библиотеки вместе.</summary>
     public sealed class ShareItem
@@ -29,13 +29,16 @@ namespace OpenLauncher
         public bool Chosen { get; set; }
         /// <summary>Почему лаунчер не добавил это сам, или пусто.</summary>
         public string Warning { get; set; }
-        public string Details { get { return (Files.Count > 1 ? L.T("файлов: {0}, ", Files.Count) : "") + Share.SizeText(Size); } }
+        /// <summary>Сколько строк взято из файла настроек.</summary>
+        public int Lines;
+        public string Details { get { return Kind == ShareKind.Look ? L.T("настроек цвета и худа: {0}", Lines) : (Files.Count > 1 ? L.T("файлов: {0}, ", Files.Count) : "") + Share.SizeText(Size); } }
     }
 
     public sealed class SharePlan
     {
         public string Game;
         public List<ShareItem> Items = new List<ShareItem>();
+        public List<string> Nicks = new List<string>();
         /// <summary>Сколько настроек и других личных файлов осталось дома.</summary>
         public int Skipped;
     }
@@ -57,6 +60,8 @@ namespace OpenLauncher
         public long Size;
         /// <summary>Скрипты и программы: они получат права игры.</summary>
         public int CodeCount { get { return Files.Count(Share.IsCode); } }
+        /// <summary>Программы, которые загрузит сама игра, например d3d9.dll. Библиотеки скриптов сюда не входят.</summary>
+        public List<string> Programs { get { return Files.Where(f => Share.IsCode(f) && !f.StartsWith(Mods.FolderName + "\\", StringComparison.OrdinalIgnoreCase)).Select(System.IO.Path.GetFileName).ToList(); } }
     }
 
     public static class Share
@@ -72,7 +77,13 @@ namespace OpenLauncher
         private static readonly HashSet<string> Media = Set("png jpg jpeg bmp gif webp svg tga dds ttf otf wav mp3 ogg txd dff img col ifp");
         // В модах для modloader это содержимое мода, а не настройки игрока.
         private static readonly HashSet<string> Data = Set("dat cfg ide ipl fxp gxt fxt scm txt");
-        private static readonly string[] AssetFolders = { "models", "data", "anim", "audio", "text" };
+        private static readonly HashSet<string> Shaders = Set("fx fxh png jpg jpeg dds bmp tga cube");
+        private static readonly string[] AssetFolders = { "models", "data", "anim", "audio", "text", "realskybox", "neo" }, MediaFolders = { "samp", "arizona", "fontcustom" }, ModFolders = { "modloader", "mods" };
+        internal const string ShaderFolder = "reshade-shaders", Direct3D = "d3d9.dll";
+        // Из корня игры берутся только эти картинки и шрифты: рядом с ними лежат снимки экрана.
+        private static readonly string[] RootFiles = { "lua51.dll", Direct3D, "colorcycle.dat", "mouse.png", "sampgui.png", "gtaweap3.ttf", "sampaux3.ttf" };
+        // Файлы .dat самой игры, от которых зависят цвета и худ. Остальные лаунчер считает настройками и не берёт.
+        private static readonly Regex LookData = new Regex(@"\A(data\\(timecyc\w*|fonts|gtasa_radarBlip\w*)\.dat|colorcycle\.dat|(realskybox|neo)\\.+\.dat)\z", RegexOptions.IgnoreCase);
         private static readonly string[] Devices = { "con", "prn", "aux", "nul" };
 
         public static bool IsCode(string target) { return Code.Contains(System.IO.Path.GetExtension(target)); }
@@ -87,11 +98,15 @@ namespace OpenLauncher
             if (target.Length > 200 || parts.Any(p => !IsSafe(p))) return false;
             var type = System.IO.Path.GetExtension(target);
             var first = parts[0].ToLowerInvariant();
-            if (parts.Length == 1) return type.Equals(".asi", StringComparison.OrdinalIgnoreCase) || first == "lua51.dll";
+            if (parts.Length == 1) return type.Equals(".asi", StringComparison.OrdinalIgnoreCase) || ShareLook.IsSettings(target) || RootFiles.Contains(first);
+            // Из настроек потом берутся только подходящие строки, см. ShareLook.cs.
+            if (ShareLook.IsSettings(target)) return (first == Mods.FolderName || first == "cleo" || first == "realskybox" || ModFolders.Contains(first)) && !parts[1].StartsWith(".");
+            if (first == ShaderFolder) return Shaders.Contains(type);
             if (first == Mods.FolderName) return !parts[1].Equals("config", StringComparison.OrdinalIgnoreCase) && (Code.Contains(type) || Media.Contains(type));
-            if (first == "modloader") return !parts[1].StartsWith(".") && (Code.Contains(type) || Media.Contains(type) || Data.Contains(type));
+            if (ModFolders.Contains(first)) return !parts[1].StartsWith(".") && (Code.Contains(type) || Media.Contains(type) || Data.Contains(type));
             if (first == "cleo") return Code.Contains(type) || Media.Contains(type) || type.Equals(".fxt", StringComparison.OrdinalIgnoreCase);
             if (first == "sampfuncs") return type.Equals(".sf", StringComparison.OrdinalIgnoreCase);
+            if (MediaFolders.Contains(first)) return Media.Contains(type);
             return AssetFolders.Contains(first) && (Media.Contains(type) || Data.Contains(type));
         }
 
@@ -113,7 +128,8 @@ namespace OpenLauncher
         /// <param name="nicks">Ники игрока.</param>
         public static string Secret(string path, IEnumerable<string> nicks)
         {
-            if (!IsCode(path)) return "";
+            // В текстах внутри модов тоже можно встретить ник или ключ. Большие файлы это данные, а не тексты.
+            if (!IsCode(path) && !(Data.Contains(System.IO.Path.GetExtension(path)) && new FileInfo(path).Length < 2000000)) return "";
             var bytes = File.ReadAllBytes(path);
             var plain = System.IO.Path.GetExtension(path).Equals(".lua", StringComparison.OrdinalIgnoreCase);
             var text = plain ? Mods.Decode(bytes) : Encoding.GetEncoding(28591).GetString(bytes);
@@ -132,7 +148,7 @@ namespace OpenLauncher
         {
             var plan = new SharePlan { Game = System.IO.Path.GetFullPath(game).TrimEnd('\\') };
             var official = GameUpdate.Names(json);
-            var names = nicks.Where(n => !string.IsNullOrEmpty(n)).Distinct().ToList();
+            var names = plan.Nicks = nicks.Where(n => !string.IsNullOrEmpty(n)).Distinct().ToList();
             var libraries = new ShareItem { Kind = ShareKind.Libraries, Title = L.T("MoonLoader, библиотеки и файлы скриптов"), Chosen = true, Warning = "" };
             foreach (var target in Files(plan.Game, "", official))
             {
@@ -142,15 +158,17 @@ namespace OpenLauncher
                     if (!target.EndsWith(Mods.Disabled, StringComparison.OrdinalIgnoreCase)) plan.Skipped++;
                     continue;
                 }
+                if (ShareLook.IsSettings(target)) { AddLook(plan, target); continue; }
                 var path = System.IO.Path.Combine(plan.Game, target);
                 var parts = target.Split('\\');
                 var warning = Secret(path, names);
+                if (Is(target, Direct3D) && warning.Length == 0 && !IsReShade(path)) warning = L.T("это не ReShade. Проверьте, откуда этот файл");
                 var script = parts.Length == 2 && Is(parts[0], Mods.FolderName) && IsCode(target);
                 var shared = !script && (Is(parts[0], Mods.FolderName) || Is(target, MoonLoader.AsiName) || Is(target, "lua51.dll"));
                 if (shared && warning.Length == 0) { Add(libraries, target, path); continue; }
 
-                var kind = script ? ShareKind.Scripts : shared ? ShareKind.Libraries : Is(parts[0], "modloader") ? ShareKind.Mods : IsCode(target) ? ShareKind.Plugins : ShareKind.GameFiles;
-                var title = script ? parts[1] : kind == ShareKind.Mods && parts.Length > 2 && warning.Length == 0 ? parts[1] : target;
+                var kind = script ? ShareKind.Scripts : shared ? ShareKind.Libraries : ModFolders.Contains(parts[0].ToLowerInvariant()) || Is(parts[0], ShaderFolder) ? ShareKind.Mods : IsCode(target) ? ShareKind.Plugins : ShareKind.GameFiles;
+                var title = script ? parts[1] : kind == ShareKind.Mods && warning.Length == 0 && Is(parts[0], ShaderFolder) ? ShaderFolder : kind == ShareKind.Mods && parts.Length > 2 && warning.Length == 0 ? parts[1] : target;
                 var item = plan.Items.FirstOrDefault(i => i.Kind == kind && Is(i.Title, title) && i.Warning == warning);
                 if (item == null) plan.Items.Add(item = new ShareItem { Kind = kind, Title = title, Chosen = warning.Length == 0, Warning = warning });
                 Add(item, target, path);
@@ -158,9 +176,14 @@ namespace OpenLauncher
             if (libraries.Files.Count > 0) plan.Items.Add(libraries);
 
             // Файлы самой игры, которые заменил мод, например текстуры.
-            foreach (var f in GameUpdate.Check(GameUpdate.Parse(json, graphics ?? Graphics.Old), game, installed).Own)
+            var files = GameUpdate.Parse(json, graphics ?? Graphics.Old);
+            var check = GameUpdate.Check(files, game, installed);
+            // Файлы res предназначены для правки, поэтому сверка их пропускает. Среди них шрифты худа и настройки неба.
+            var edited = files.Where(f => f.Type == "res" && IsAllowed(f.Target) && File.Exists(System.IO.Path.Combine(game, f.Target)) && !FileCheck.Md5(System.IO.Path.Combine(game, f.Target)).Equals(f.Hash, StringComparison.OrdinalIgnoreCase));
+            foreach (var f in check.Own.Concat(check.KeptFiles.Where(f => LookData.IsMatch(f.Target) || ShareLook.IsGraphic(f.Target))).Concat(edited))
             {
                 if (IsCode(f.Target) || !IsAllowed(f.Target)) continue;
+                if (ShareLook.IsSettings(f.Target)) { AddLook(plan, f.Target); continue; }
                 var item = new ShareItem { Kind = ShareKind.GameFiles, Title = f.Target, Chosen = true, Warning = "" };
                 Add(item, f.Target, System.IO.Path.Combine(plan.Game, f.Target));
                 plan.Items.Add(item);
@@ -168,6 +191,21 @@ namespace OpenLauncher
             plan.Items = plan.Items.OrderBy(i => i.Kind).ThenBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
             return plan;
         }
+
+        private static void AddLook(SharePlan plan, string target)
+        {
+            var clean = ReadLook(plan, target);
+            if (clean.Length == 0) { plan.Skipped++; return; }
+            plan.Items.Add(new ShareItem { Kind = ShareKind.Look, Title = target, Files = new List<string> { target }, Size = clean.Length, Lines = ShareLook.Count(clean), Chosen = true, Warning = "" });
+        }
+
+        private static byte[] ReadLook(SharePlan plan, string target)
+        {
+            var path = System.IO.Path.Combine(plan.Game, target);
+            return new FileInfo(path).Length > ShareLook.MostBytes ? new byte[0] : ShareLook.Clean(target, File.ReadAllBytes(path), plan.Nicks, plan.Game);
+        }
+
+        private static bool IsReShade(string path) { return (System.Diagnostics.FileVersionInfo.GetVersionInfo(path).ProductName ?? "").IndexOf("ReShade", StringComparison.OrdinalIgnoreCase) >= 0; }
 
         private static bool Is(string a, string b) { return a.Equals(b, StringComparison.OrdinalIgnoreCase); }
 
@@ -207,7 +245,7 @@ namespace OpenLauncher
                         if (!IsAllowed(target)) throw new InvalidOperationException(target);
                         var entry = zip.CreateEntry(Prefix + target.Replace('\\', '/'), CompressionLevel.Fastest);
                         entry.LastWriteTime = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero); // время на компьютере игрока другу знать незачем
-                        using (var from = new FileStream(System.IO.Path.Combine(plan.Game, target), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                        using (var from = ShareLook.IsSettings(target) ? (Stream)new MemoryStream(ReadLook(plan, target)) : new FileStream(System.IO.Path.Combine(plan.Game, target), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                         using (var into = entry.Open()) done = Pump(from, into, long.MaxValue, done, progress);
                     }
                 }
@@ -296,10 +334,25 @@ namespace OpenLauncher
                         var target = Target(e);
                         if (target == null || !wanted.Contains(target)) continue; // за это время файл могли подменить
                         var path = System.IO.Path.Combine(game, target);
+                        placed++;
+                        if (ShareLook.IsSettings(target))
+                        {
+                            // Чужим настройкам верим не больше, чем своим: остаются только цвета, худ и графика.
+                            byte[] clean;
+                            using (var from = e.Open())
+                            using (var all = new MemoryStream())
+                            {
+                                done = Pump(from, all, Math.Min(e.Length, ShareLook.MostBytes), done, progress);
+                                clean = ShareLook.Clean(target, all.ToArray(), new string[0], null);
+                            }
+                            if (clean.Length == 0) continue;
+                            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+                            File.WriteAllBytes(path, clean);
+                            continue;
+                        }
                         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
                         using (var from = e.Open())
                         using (var to = new FileStream(path, FileMode.Create, FileAccess.Write)) done = Pump(from, to, e.Length, done, progress);
-                        placed++;
                     }
                     if (placed != build.Files.Count || done > build.Size) throw new InvalidDataException();
                 }

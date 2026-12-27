@@ -7,7 +7,7 @@
         <WrapPanel>
           <Button x:Name="Create" Content="Создать сборку" Style="{DynamicResource Main}" Margin="0,0,8,8" ToolTip="Копия нынешней игры или чистая игра без модов"/>
           <Button x:Name="AddFolder" Content="Добавить готовую папку" Style="{DynamicResource Iconed}" Tag="M3 6H10L12 9H21V19H3Z" Margin="0,0,8,8" ToolTip="Если вторая игра уже есть на компьютере"/>
-          <Button x:Name="ShareBuild" Content="Поделиться" Style="{DynamicResource Iconed}" Tag="M12 15V3 M7 8L12 3 17 8 M5 13V20H19V13" Margin="0,0,8,8" ToolTip="Один файл с модами выбранной сборки. Без самой игры и без настроек скриптов"/>
+          <Button x:Name="ShareBuild" Content="Поделиться" Style="{DynamicResource Iconed}" Tag="M12 15V3 M7 8L12 3 17 8 M5 13V20H19V13" Margin="0,0,8,8" ToolTip="Один файл с модами выбранной сборки. Без самой игры, паролей и личных настроек"/>
           <Button x:Name="ImportBuild" Content="Открыть файл друга" Style="{DynamicResource Iconed}" Tag="M12 3V14 M7 10L12 15 17 10 M4 20H20" Margin="0,0,0,8" ToolTip="Поставить моды из файла .olbuild в новую сборку"/>
         </WrapPanel>
       </Border>
