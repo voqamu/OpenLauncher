@@ -14,6 +14,7 @@ namespace OpenLauncher
     public sealed class GameStart
     {
         public string Game, Arguments;
+        public Project Project;
         public List<string> Dlls;
         public Dictionary<string, string> Variables;
 
@@ -39,7 +40,7 @@ namespace OpenLauncher
         {
             var start = new GameStart
             {
-                Game = game,
+                Game = game, Project = project,
                 Arguments = Launch.BuildArguments(project, server, settings),
                 Dlls = settings.PreloadDlls ? Preload.Find(game) : new List<string>()
             };
@@ -57,10 +58,30 @@ namespace OpenLauncher
                 ". Настройки, чат-логи и скриншоты игра запишет в «Документы» этого компьютера.") ? start : null;
         }
 
-        public void Run()
+        /// <summary>Запись об этом запуске, по ней потом разбирается вылет.</summary>
+        public GameRun Record { get; private set; }
+
+        /// <param name="noScripts">Один раз без MoonLoader, см. NoScripts.cs. Вернуть его должен тот, кто запускал: NoScripts.WaitAndRestore.</param>
+        /// <returns>Запущенная игра или null, если следить за ней не удалось.</returns>
+        public GameProcess Run(string launcher, bool noScripts = false)
         {
-            if (Dlls.Count == 0) Launch.Start(Game, Arguments, Variables);
-            else Preload.Start(Game, Arguments, Dlls, Variables);
+            var shared = Launch.IsGameRunning();
+            if (noScripts) NoScripts.TurnOff(Game, launcher);
+            else
+            {
+                NoScripts.Restore(launcher); // прошлый запуск без скриптов мог прерваться
+                NoScripts.RestoreLeft(Game);
+            }
+            GameProcess process;
+            try { process = Dlls.Count == 0 ? Launch.Start(Game, Arguments, Variables) : Preload.Start(Game, Arguments, Dlls, Variables); }
+            catch
+            {
+                if (noScripts) NoScripts.Restore(launcher);
+                throw;
+            }
+            Record = GameRun.Create(Project, Game, launcher, process, noScripts, shared);
+            Record.Save(launcher);
+            return process;
         }
     }
 
@@ -112,7 +133,7 @@ namespace OpenLauncher
                     if (Launch.IsGameRunning() && !ask("Игра уже запущена. Запустить ещё одну копию?")) return false;
                     var start = GameStart.Prepare(project, server, settings, game, launcher, registered, documents, ask);
                     if (start == null) return false;
-                    start.Run();
+                    using (start.Run(launcher)) { } // чем кончилась игра, лаунчер разберёт, когда его откроют
                 }
             }
             catch (Exception e)

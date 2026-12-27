@@ -550,7 +550,8 @@ namespace OpenLauncher
         }
 
         /// <param name="environment">Переменные, которые нужно поменять только для игры, или null.</param>
-        public static void Start(string folder, string arguments, IDictionary<string, string> environment = null)
+        /// <returns>Запущенная игра или null, если следить за ней не удалось.</returns>
+        public static GameProcess Start(string folder, string arguments, IDictionary<string, string> environment = null)
         {
             var info = new ProcessStartInfo(Path.Combine(folder, GameExe), arguments)
             {
@@ -561,7 +562,7 @@ namespace OpenLauncher
                 foreach (var v in environment) info.EnvironmentVariables[v.Key] = v.Value;
             try
             {
-                using (Process.Start(info)) { }
+                return Run(info);
             }
             catch (Win32Exception e)
             {
@@ -569,8 +570,13 @@ namespace OpenLauncher
                 if (environment != null) throw new InvalidOperationException("игра требует прав администратора, с ними она писала бы в обычные «Документы». Снимите права в свойствах " + GameExe);
                 // Для самой игры включён запуск от администратора: пусть Windows спросит разрешение.
                 info.UseShellExecute = true;
-                using (Process.Start(info)) { }
+                return Run(info);
             }
+        }
+
+        private static GameProcess Run(ProcessStartInfo info)
+        {
+            using (var p = Process.Start(info)) return p == null ? null : GameProcess.Open(p.Id);
         }
     }
 

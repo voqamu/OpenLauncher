@@ -18,7 +18,7 @@ using System.Windows.Threading;
 [assembly: AssemblyTitle("Open Launcher")]
 [assembly: AssemblyProduct("Open Launcher")]
 [assembly: AssemblyDescription("Неофициальный лаунчер Arizona RP и Rodina RP с открытым кодом")]
-[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)] // системные DLL берём только из папки Windows
 
@@ -31,6 +31,14 @@ namespace OpenLauncher
         {
             SystemDlls.OnlyFromWindows();
             var folder = AppDomain.CurrentDomain.BaseDirectory;
+            AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+            {
+                var error = e.ExceptionObject as Exception;
+                if (error == null) return;
+                var saved = LauncherLog.Write(folder, Assembly.GetExecutingAssembly().GetName().Version, error, DateTime.Now);
+                MessageBox.Show("Лаунчер закрывается из-за ошибки: " + error.GetBaseException().Message + (saved ? "\n\nПодробности записаны в " + LauncherLog.FileName + " рядом с лаунчером. Их можно приложить к сообщению об ошибке, личных данных там нет." : ""),
+                    "Open Launcher", MessageBoxButton.OK, MessageBoxImage.Error);
+            };
             if (args.Length > 0 && args[0] == QuickStart.Flag)
             {
                 QuickStart.Play(args, folder, Portable.RegisteredDocuments(), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
@@ -48,6 +56,8 @@ namespace OpenLauncher
                 Task.Run(() => SelfUpdate.CleanUpAsync(exe, args.Length > 0 && args[0] == SelfUpdate.Flag ? 60 : 1));
             };
             app.Run();
+            MainView.Restoring.Wait(); // окно закрыли сразу после запуска без скриптов: MoonLoader ещё нужно вернуть
+            LauncherLog.Exit();
         }
 
         /// <summary>Открывает окно. После сброса настроек вызывается снова, чтобы собрать окно заново.</summary>
@@ -97,6 +107,8 @@ namespace OpenLauncher
         private List<Server> servers = new List<Server>();
         private Project project;
         private bool filling, discarded, checking, switching, installing, pinging, resetting, askingLauncher;
+        private GameRun lastRun;                         // запуск, за которым лаунчер следит
+        private CrashReport crash;                       // последний разобранный вылет
         private LauncherRelease release;                 // найденная новая версия лаунчера
         private volatile bool stopUpdate;
         private CheckBox graphicsBox, modernBox;
@@ -111,7 +123,7 @@ namespace OpenLauncher
         private readonly ListBox list;
         private readonly TextBox nick, search, gameFolder, extra;
         private readonly TextBlock extraInfo, status, nickError, filesState, updateText, preloadInfo;
-        private readonly Border updateBar, launcherBar;
+        private readonly Border updateBar, launcherBar, crashBar;
         private readonly WrapPanel savedNicks;
         private readonly Button play, checkFiles;
 
@@ -136,6 +148,7 @@ namespace OpenLauncher
             updateText = Get<TextBlock>("UpdateText");
             updateBar = Get<Border>("UpdateBar");
             launcherBar = Get<Border>("LauncherBar");
+            crashBar = Get<Border>("CrashBar");
             preloadInfo = Get<TextBlock>("PreloadInfo");
             extra = Get<TextBox>("ExtraArguments");
             extraInfo = Get<TextBlock>("ExtraInfo");
@@ -317,10 +330,13 @@ namespace OpenLauncher
             Get<Button>("HideLauncher").Click += (s, e) => { settings.HiddenLauncher = release.Version.ToString(); Save(); launcherBar.Visibility = Visibility.Collapsed; };
             foreach (var name in new[] { "InstallGame", "InstallNow" }) Get<Button>(name).Click += async (s, e) => await InstallGameAsync();
             play.Click += (s, e) => Play();
+            Get<Button>("CrashDetails").Click += (s, e) => ShowCrashDetails();
+            Get<Button>("CrashNoScripts").Click += (s, e) => PlayWithoutScripts();
+            Get<Button>("HideCrash").Click += (s, e) => crashBar.Visibility = Visibility.Collapsed;
 
             timer.Tick += async (s, e) => { if (Window.WindowState != WindowState.Minimized) await LoadServersAsync(); };
             Window.SourceInitialized += (s, e) => DarkTitleBar(Window);
-            Window.Loaded += async (s, e) => { timer.Start(); keepTimer.IsEnabled = settings.KeepWindow; FindFolder(true); if (settings.CheckUpdates) { var ignored = CheckLauncherAsync(false); } await LoadServersAsync(); await FolderReadyAsync(); if (settings.CheckUpdates) await CheckFilesAsync(false); };
+            Window.Loaded += async (s, e) => { timer.Start(); keepTimer.IsEnabled = settings.KeepWindow; FindFolder(true); ContinueLastRun(); if (settings.CheckUpdates) { var ignored = CheckLauncherAsync(false); } await LoadServersAsync(); await FolderReadyAsync(); if (settings.CheckUpdates) await CheckFilesAsync(false); };
             Window.Closing += (s, e) => { if (installing) { e.Cancel = true; Say("Подождите, обновление устанавливается."); } };
             Window.Closing += (s, e) => { if (e.Cancel) return; stopUpdate = true; timer.Stop(); keepTimer.Stop(); Save(); };
         }
@@ -466,6 +482,7 @@ namespace OpenLauncher
             {
                 var state = new FolderState { Game = GameStart.FindFolder(project, saved, launcher) };
                 if (state.Game == null) return state;
+                if (!NoScripts.IsPending(launcher) && !Launch.IsGameRunning()) NoScripts.RestoreLeft(state.Game);
                 try { state.Dlls = Preload.Find(state.Game); }
                 catch (Exception e) { state.DllProblem = e.Message; }
                 state.ModernCore = HasModernCore(state.Game);
@@ -566,6 +583,7 @@ namespace OpenLauncher
             var game = GameFolder;
             if (game == null) return;
             if (resetting) { Say("Подождите, игра сбрасывается."); return; }
+            if (WithoutScriptsNow()) return;
             if (modsWindow != null) { modsWindow.Activate(); return; }
             mods = new ModsView(project, game, Window, Path.Combine(folder, MoonLoader.StoreFolder));
             modsWindow = mods.Window;
@@ -830,7 +848,7 @@ namespace OpenLauncher
             if (mods != null && mods.Working) { Say("Подождите, в окне «Моды» ещё идёт установка."); return; }
             var current = project;
             var game = GameFolder;
-            if (game == null) return;
+            if (game == null || WithoutScriptsNow()) return;
             if (Launch.IsGameRunning()) { Say("Сначала закройте игру, потом нажмите «Сбросить игру»."); return; }
             var stage = Path.Combine(folder, GameUpdate.StageFolder, current.Id);
             var backup = NewBackup();
@@ -927,7 +945,7 @@ namespace OpenLauncher
             if (checking) { Say("Подождите, идёт проверка файлов."); return; }
             var current = project;
             var other = GameFolder;
-            if (Portable.IsBeside(other, folder)) return;
+            if (Portable.IsBeside(other, folder) || WithoutScriptsNow()) return;
             var target = Path.Combine(folder, Portable.GameFolderName, current.Id);
             string stage = Path.Combine(folder, GameUpdate.StageFolder, current.Id), known = GameUpdate.InstalledPath(folder, current);
             var scripts = settings.WithMoonLoader;
@@ -1061,7 +1079,7 @@ namespace OpenLauncher
         /// <summary>Скачивает новую версию, запускает её и закрывает эту. Если что-то не вышло, остаётся эта.</summary>
         private async Task UpdateLauncherAsync()
         {
-            if (switching || release == null) return;
+            if (switching || release == null || WithoutScriptsNow()) return;
             if (checking) { Say("Подождите, идёт проверка файлов."); return; }
             if (mods != null && mods.Working) { Say("Подождите, в окне «Моды» ещё идёт установка."); return; }
             var exe = Assembly.GetExecutingAssembly().Location;
@@ -1277,12 +1295,14 @@ namespace OpenLauncher
             return Launch.BuildArguments(project, server, settings);
         }
 
-        private async void Play()
+        /// <param name="noScripts">Один раз без MoonLoader, см. NoScripts.cs.</param>
+        private async void Play(bool noScripts = false)
         {
             if (switching) { Say("Подождите, меняются файлы игры."); return; } // двойной щелчок по серверу
             string game; Server server;
             var args = Arguments(out game, out server);
             if (args == null) return;
+            if (noScripts && Launch.IsGameRunning()) { Say("Сначала закройте игру, потом нажмите «Запустить без скриптов»."); return; }
             if (Launch.IsGameRunning() && MessageBox.Show(Window, "Игра уже запущена. Запустить ещё одну копию?", "Open Launcher",
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             try
@@ -1290,9 +1310,13 @@ namespace OpenLauncher
                 var start = GameStart.Prepare(project, server, settings, game, folder, RegisteredDocuments, Documents, Confirm);
                 if (start == null) { Say("Игра не запущена."); return; }
                 play.IsEnabled = false;
-                await Task.Run(() => start.Run());
+                crashBar.Visibility = Visibility.Collapsed;
+                if (noScripts && modsWindow != null) modsWindow.Close(); // в нём показалось бы, что MoonLoader не установлен
+                var process = await Task.Run(() => start.Run(folder, noScripts));
+                if (noScripts) RestoreScripts(process == null ? null : GameProcess.Open(process.Id));
+                Watch(start.Record, process);
                 RememberNick();
-                Say("Игра запускается: " + server.Name + ", ник " + settings.Nick + "." + (start.Dlls.Count > 0 ? " Загружено DLL: " + start.Dlls.Count + "." : ""));
+                Say("Игра запускается" + (noScripts ? " без скриптов" : "") + ": " + server.Name + ", ник " + settings.Nick + "." + (start.Dlls.Count > 0 ? " Загружено DLL: " + start.Dlls.Count + "." : ""));
                 if (settings.CloseAfterStart)
                 {
                     if (settings.KeepWindow) Window.WindowState = WindowState.Minimized; // закрытый лаунчер не сможет следить за окном игры
@@ -1301,6 +1325,73 @@ namespace OpenLauncher
             }
             catch (Exception e) { Say("Не удалось запустить игру: " + e.Message + "."); }
             finally { play.IsEnabled = true; }
+        }
+
+        // ---------- Вылеты ----------
+
+        /// <summary>Возвращает MoonLoader после запуска без скриптов. Лаунчер не завершится, пока это не сделано.</summary>
+        internal static Task Restoring = Task.FromResult(true);
+
+        private bool WithoutScriptsNow()
+        {
+            if (!NoScripts.IsPending(folder)) return false;
+            Say("Игра запущена без скриптов. Подождите, пока MoonLoader вернётся на место, обычно это около минуты.");
+            return true;
+        }
+
+        private async void RestoreScripts(GameProcess process)
+        {
+            var restoring = Task.Run(() => { using (process) return NoScripts.WaitAndRestore(folder, process); });
+            Restoring = restoring;
+            var done = await restoring;
+            if (discarded) return;
+            Say(done ? "MoonLoader снова на месте, в следующий раз игра запустится со скриптами." : "Вернуть MoonLoader пока не удалось. Лаунчер попробует ещё раз при следующем запуске.");
+            FindFolder(false);
+        }
+
+        /// <summary>Игру могли запустить с ярлыка или закрыть лаунчер раньше неё.</summary>
+        private void ContinueLastRun()
+        {
+            if (NoScripts.IsPending(folder) && Restoring.IsCompleted) RestoreScripts(null);
+            var run = GameRun.Load(folder);
+            if (run != null) Watch(run, run.Find());
+        }
+
+        /// <summary>Ждёт, пока игра закроется, и говорит, если она вылетела.</summary>
+        private async void Watch(GameRun run, GameProcess process)
+        {
+            lastRun = run;
+            CrashReport report;
+            try { report = await Task.Run(() => { using (process) return CrashReader.Judge(run, process, folder); }); }
+            catch (Exception) { return; } // журналы не прочитались: лучше промолчать, чем показать ошибку вместо помощи
+            if (discarded || run != lastRun) return; // за новым запуском следят отдельно
+            run.Forget(folder);
+            if (report == null) return;
+            if (report.Kind == EndKind.Unclear) Say("Игру закрыли принудительно, или она вылетела: точно сказать нельзя.");
+            else if (report.Kind == EndKind.Normal) { if (run.NoScripts && process != null) Say("Без скриптов игра закрылась как обычно. Если со скриптами она вылетает, включайте их по одному в окне «Моды»."); }
+            else
+            {
+                crash = report;
+                Say(report.Title + ".");
+                Get<TextBlock>("CrashText").Text = report.Title + ". " + report.Verdict;
+                Get<Button>("CrashNoScripts").Visibility = report.CanSkipScripts ? Visibility.Visible : Visibility.Collapsed;
+                crashBar.Visibility = Visibility.Visible;
+            }
+        }
+
+        private void ShowCrashDetails()
+        {
+            var view = new CrashView(crash, crash.ToText(LauncherVersion.ToString(), settings.Nicks.Concat(new[] { settings.Nick })), Window);
+            view.Window.SourceInitialized += (s, e) => DarkTitleBar(view.Window);
+            view.Window.ShowDialog();
+            if (view.WantsMods) OpenMods();
+            if (view.WantsNoScripts) PlayWithoutScripts();
+        }
+
+        private void PlayWithoutScripts()
+        {
+            if (crash.Project != project.Title) { Say("Вылетела игра " + crash.Project + ". Сначала выберите её вверху окна."); return; }
+            Play(true);
         }
 
         private void MakeShortcut()

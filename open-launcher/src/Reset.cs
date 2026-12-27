@@ -126,7 +126,7 @@ namespace OpenLauncher
         private static bool IsLauncherFile(string path, string program)
         {
             var name = Path.GetFileName(path).ToLowerInvariant();
-            return path.Equals(program, StringComparison.OrdinalIgnoreCase) || name.StartsWith("openlauncher") || name.StartsWith("settings.json") || name == "files.lock" ||
+            return path.Equals(program, StringComparison.OrdinalIgnoreCase) || name.StartsWith("openlauncher") || name.StartsWith("settings.json") || name == "files.lock" || name == LauncherLog.FileName || name.StartsWith(GameRun.FileName) || name.StartsWith(NoScripts.FileName) ||
                 (new[] { "servers-", "files-", "installed-" }.Any(name.StartsWith) && name.Contains(".json"));
         }
 

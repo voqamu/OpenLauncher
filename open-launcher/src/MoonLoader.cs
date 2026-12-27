@@ -19,7 +19,8 @@ namespace OpenLauncher
     {
         /// <summary>Папка рядом с лаунчером, где лежит скачанный архив.</summary>
         public const string StoreFolder = "moonloader-archive";
-        private const string AsiName = "MoonLoader.asi", LuaName = "lua51.dll", LogName = "moonloader.log";
+        private const string LuaName = "lua51.dll";
+        internal const string AsiName = "MoonLoader.asi", LogName = "moonloader.log";
 
         public static bool IsInstalled(string game)
         {

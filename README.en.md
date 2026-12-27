@@ -20,6 +20,7 @@ An unofficial open-source launcher for Arizona RP and Rodina RP: server list wit
 - **MoonLoader and mods:** installs MoonLoader with popular libraries, turns scripts on and off, and shows which libraries they are missing.
 - **Repair («Починить игру»):** finds damaged and missing files and downloads only those.
 - **Reset («Сбросить игру»):** moves MoonLoader, scripts and mods to a backup folder and gives you a clean game.
+- **Crash help:** if the game crashes, the launcher reads the logs, names the likely culprit and offers to start the game once without scripts.
 - **Launcher updates:** it notices a new version by itself, but installs it only when you press the button.
 
 There are also favourite servers, several saved nicknames, desktop shortcuts to a chosen server and game launch settings.

@@ -292,6 +292,14 @@
           </StackPanel>
         </DockPanel>
       </Border>
+      <Border x:Name="CrashBar" Background="{StaticResource Panel}" BorderBrush="{DynamicResource Accent}" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,12,0,0" Visibility="Collapsed">
+        <DockPanel>
+          <Button x:Name="HideCrash" Content="Скрыть" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center"/>
+          <Button x:Name="CrashNoScripts" Content="Запустить без скриптов" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Один запуск без MoonLoader. Потом он вернётся сам"/>
+          <Button x:Name="CrashDetails" Content="Подробнее" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"/>
+          <TextBlock x:Name="CrashText" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+        </DockPanel>
+      </Border>
       <Border x:Name="UpdateBar" Background="{StaticResource Panel}" BorderBrush="{DynamicResource Accent}" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,12,0,0" Visibility="Collapsed">
         <DockPanel>
           <Button x:Name="HideUpdate" Content="Скрыть" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" ToolTip="Не напоминать, пока не появятся новые отличия"/>

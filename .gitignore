@@ -12,6 +12,8 @@
 /open-launcher/servers-*.json
 /open-launcher/files-*.json
 /open-launcher/installed-*.json
+/open-launcher/last-run.json
+/open-launcher/no-scripts.json
 /open-launcher/textures/
 /open-launcher/moderncore/
 /open-launcher/moonloader-archive/

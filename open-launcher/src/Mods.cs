@@ -158,7 +158,7 @@ namespace OpenLauncher
         internal static string ReadText(string path) { return Decode(ReadShared(path)); }
 
         /// <summary>Скрипты для SA-MP бывают и в UTF-8, и в Windows-1251.</summary>
-        private static string Decode(byte[] bytes)
+        internal static string Decode(byte[] bytes)
         {
             try { return new UTF8Encoding(false, true).GetString(bytes); }
             catch (DecoderFallbackException) { return Encoding.GetEncoding(1251).GetString(bytes); }

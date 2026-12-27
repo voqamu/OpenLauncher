@@ -53,7 +53,8 @@ namespace OpenLauncher
         /// Запускает игру с указанными DLL. Если хотя бы одна не загрузилась,
         /// запущенная копия закрывается: игра с половиной модов хуже понятной ошибки.
         /// </summary>
-        public static void Start(string gameFolder, string arguments, IList<string> dlls, IDictionary<string, string> environment = null)
+        /// <returns>Запущенная игра или null, если следить за ней не удалось.</returns>
+        public static GameProcess Start(string gameFolder, string arguments, IList<string> dlls, IDictionary<string, string> environment = null)
         {
             if (IntPtr.Size != 4) throw new InvalidOperationException("лаунчер должен быть собран 32-битным (см. build.cmd)");
             var wrong = dlls.FirstOrDefault(d => !Is32BitDll(d));
@@ -82,6 +83,7 @@ namespace OpenLauncher
             {
                 foreach (var dll in dlls) Load(game.Process, dll);
                 if (ResumeThread(game.Thread) == uint.MaxValue) throw new Win32Exception();
+                return GameProcess.Open(game.ProcessId);
             }
             catch
             {

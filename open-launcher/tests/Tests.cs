@@ -33,9 +33,9 @@ static class Tests
             var parts = new Action[][]
             {
                 new Action[] { () => SystemLibraries(dir), // первой: дальше все запуски игры идут уже с этой защитой
-                    () => StartAndShortcut(dir), () => Dlls(dir), () => PortableMode(dir), () => StartFromShortcut(dir) },
+                    () => StartAndShortcut(dir), () => Dlls(dir), () => PortableMode(dir), () => StartFromShortcut(dir), () => GameEnds(dir) },
                 new Action[] { Arguments, Servers, () => SettingsFile(dir), () => Files(dir), () => Scripts(dir), () => OldAndNewGraphics(dir), () => ModernCorePlugin(dir), () => GameUpdating(dir), () => FullCheckAndReset(dir), () => LauncherUpdate(dir) },
-                new Action[] { () => BigDownload(dir), () => MoonLoaderSetup(dir), () => ScriptLibraries(dir), () => KnownLibraries(dir), () => ProjectModSet(dir), () => ScriptDirectives(dir), Pings, () => OwnArguments(dir) }
+                new Action[] { () => BigDownload(dir), () => MoonLoaderSetup(dir), () => ScriptLibraries(dir), () => KnownLibraries(dir), () => ProjectModSet(dir), () => ScriptDirectives(dir), Pings, () => OwnArguments(dir), CrashKinds, () => CrashReasons(dir), () => WithoutScripts(dir), () => OwnCrashLog(dir) }
             };
             var part = Array.IndexOf(argv, "--part");
             foreach (var test in part < 0 ? parts.SelectMany(p => p) : parts[int.Parse(argv[part + 1]) - 1]) test();
@@ -1024,6 +1024,169 @@ static class Tests
         Check("повреждённая DLL даёт понятную ошибку", e.Contains("broken.dll не загрузилась"), e);
         Thread.Sleep(500);
         Check("после ошибки игра не запускается", !File.Exists(Path.Combine(g, "started.txt")));
+    }
+
+    // ---------- Вылеты. Все журналы ниже выдуманы ----------
+
+    static void CrashKinds()
+    {
+        var crash = new WindowsRecord { Module = "x.asi" };
+        Func<uint?, WindowsRecord, bool, bool, EndKind> kind = CrashReader.KindOf;
+        Check("вылет: обычный выход и закрытие Windows", new uint?[] { null, 0, 0x40010004, 0xC000013A, 0xC000026B }.All(c => kind(c, null, false, false) == EndKind.Normal));
+        Check("вылет: диспетчер задач не считается вылетом", kind(1, null, false, false) == EndKind.Unclear && kind(0xFFFFFFFF, null, false, false) == EndKind.Unclear);
+        Check("вылет: по коду, записи Windows и журналу", kind(0xC0000005, null, false, false) == EndKind.Crash && kind(3, null, false, false) == EndKind.Crash && kind(null, crash, false, false) == EndKind.Crash && kind(0, null, true, false) == EndKind.Crash && kind(1, null, true, false) == EndKind.Crash);
+        Check("вылет: зависание", kind(0xCFFFFFFF, null, false, false) == EndKind.Hang && kind(1, new WindowsRecord { Hang = true }, false, false) == EndKind.Hang);
+        Check("вылет: сбой уже после выхода не мешает", kind(0xC0000005, crash, false, true) == EndKind.Normal);
+
+        var fields = new object[] { "gta_sa.exe", "0.0.0.0", "437101ca", "Bad.asi", "1.0", "0", "c0000005", "0x00012ab", 4660, 1UL, @"X:\g\gta_sa.exe", @"X:\g\Bad.asi" };
+        var r = WindowsRecord.Parse(1000, fields, 4660);
+        Check("запись Windows: поля", r != null && !r.Hang && r.Module == "Bad.asi" && r.Code == "c0000005" && r.Offset == "00012ab" && r.ModulePath == @"X:\g\Bad.asi");
+        fields[8] = "0x1234"; Check("запись Windows: номер строкой", WindowsRecord.Parse(1000, fields, 4660) != null && WindowsRecord.Parse(1000, fields, 4661) == null);
+        fields[0] = "other.exe"; Check("запись Windows: чужая программа и нехватка полей", WindowsRecord.Parse(1000, fields, 4660) == null && WindowsRecord.Parse(1000, new object[] { "gta_sa.exe" }, 1) == null);
+        Check("запись Windows: зависание", WindowsRecord.Parse(1002, new object[] { "gta_sa.exe", "0.0.0.0", "1234", "1", "0", "x" }, 4660).Hang);
+        Check("запись Windows: журнал читается", WindowsRecord.Find(new GameRun { ProcessId = 3, StartedTicks = DateTime.UtcNow.AddHours(-1).Ticks }) == null);
+        Check("время через полночь", CrashReader.Before(new TimeSpan(0, 0, 5), new TimeSpan(23, 59, 58)) == 7 && CrashReader.Before(new TimeSpan(10, 0, 0), new TimeSpan(10, 0, 3)) == 0 && CrashReader.Length(TimeSpan.FromSeconds(3725)) == "1 ч 2 мин");
+    }
+
+    static void CrashReasons(string dir)
+    {
+        var game = Path.Combine(dir, "вылетевшая"); var scripts = Path.Combine(game, "moonloader"); Directory.CreateDirectory(Path.Combine(scripts, "lib"));
+        foreach (var f in new[] { Launch.GameExe, "MoonLoader.asi", "Extra.asi", "own.asi", @"moonloader\lib\draw.dll" }) File.WriteAllText(Path.Combine(game, f), "x");
+        Directory.CreateDirectory(Path.Combine(game, "preloading_plugins")); File.WriteAllText(Path.Combine(game, @"preloading_plugins\mine.dll"), "x");
+        var official = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Launch.GameExe, "own.asi" };
+        var ended = DateTime.UtcNow; var started = ended.AddMinutes(-5); var run = new GameRun { Project = "arizona", ProcessId = 7, StartedTicks = started.Ticks };
+        Func<int, string> at = s => started.AddSeconds(s).ToLocalTime().ToString("HH:mm:ss");
+        string ml = Path.Combine(scripts, "moonloader.log"), gl = Path.Combine(game, "!GAMELOG.txt"), path = @"X:\Игры\arizona\moonloader\";
+        Func<string, int, string> load = (file, s) => "[" + at(s) + ".100000] (system)\tLoading script '" + path + file + "'...\r\n[" + at(s) + ".100000] (debug)\tNew script: 0A0000" + s + "\r\n";
+        Func<string, int, string> loaded = (name, s) => "[" + at(s) + ".200000] (system)\t" + name + ": Loaded successfully.\r\n";
+        var head = "[" + at(3) + ".000000] (system)\tSession started.\r\n[" + at(3) + ".000000] (debug)\tModule handle: 60EE0000\r\n\r\nMoonLoader v.026.5-beta loaded.\r\n";
+        var good = head + load("one.lua", 10) + loaded("Первый", 10) + load("two.lua", 11) + loaded("two.lua", 11) + "[" + at(15) + ".000000] (system)\tInstalling post-load hooks...\r\n";
+        Func<int, string, string, string, string> died = (s, name, address, error) => "[" + at(s) + ".000000] (error)\t" + name + ": " + path + "one.lua:12: " + error + "\r\nstack traceback:\r\n\t" + path + "one.lua:12: in function <x>\r\n[" + at(s) + ".000000] (error)\t" + name + ": Script died due to an error. (" + address + ")\r\n";
+        Action<string, string> logs = (m, g) => { foreach (var p in new[] { ml, gl }) File.Delete(p); if (m != null) File.WriteAllText(ml, m, System.Text.Encoding.GetEncoding(1251)); if (g != null) File.WriteAllText(gl, g); };
+        Func<string, string, WindowsRecord> windows = (module, full) => new WindowsRecord { Module = module, ModulePath = full, Code = "c0000005", Offset = "00012ab", Time = started.AddSeconds(295) };
+        Func<uint?, WindowsRecord, CrashReport> read = (code, record) => CrashReader.Read(run, game, code, ended, record, official);
+        var start = at(1) + " | [info] Start game (commit 0)\n" + at(2) + " | [info] Load crashlog\n" + at(2) + " | [info] Hook SetUnhandledExceptionFilter (0x1)\n" + at(2) + " | [info] Load ASI \"crashes.asi\" at 0x1\n" + at(4) + " | [info] AntiCrasher: vectored exception handler added\n";
+
+        logs(good, start + at(299) + " | [info] ExitProcess intercepted, exit code 0\n");
+        Check("разбор: обычный выход", read(0, null).Kind == EndKind.Normal && read(0xC0000005, null).Kind == EndKind.Normal);
+        logs(good, start);
+        var c = read(0xC0000005, null);
+        Check("разбор: нет признаков, нет и виновника", c.Kind == EndKind.Crash && c.Who == CulpritKind.Unknown && c.Verdict.Contains("не удалось") && c.CanSkipScripts && c.Facts.Any(f => f.Contains("5 мин")), c.Verdict);
+        logs(null, null); Check("разбор: журналов нет", read(0xC0000005, null).Who == CulpritKind.Unknown);
+
+        logs(good + died(296, "Первый", "0A000010", "attempt to index global 'x' (a nil value)"), start);
+        c = read(0xC0000005, windows("ntdll.dll", @"C:\Windows\System32\ntdll.dll"));
+        Check("разбор: скрипт упал прямо перед вылетом", c.Who == CulpritKind.Script && c.Culprit == "one.lua" && c.Verdict.Contains("ероятно") && c.Facts.Any(f => f.Contains("attempt to index global 'x' (a nil value)")), c.Verdict + string.Join("|", c.Facts));
+        logs(good + died(100, "Первый", "0A000010", "attempt to call a nil value"), start);
+        c = read(0xC0000005, windows("gta_sa.exe", Path.Combine(game, Launch.GameExe)));
+        Check("разбор: давняя ошибка скрипта не вина", c.Who == CulpritKind.Unknown && c.Facts.Any(f => f.Contains("one.lua") && f.Contains("3 мин до") && f.Contains("не роняет")), string.Join("|", c.Facts));
+        logs(good + "[" + at(295) + ".000000] (error)\ttwo.lua: opcode '0AB1' call caused an unhandled exception\r\n", start);
+        c = read(0xC0000005, windows("gta_sa.exe", "")); Check("разбор: ошибка при вызове функции игры", c.Culprit == "two.lua" && c.Who == CulpritKind.Script, c.Verdict);
+        logs(head + load("one.lua", 10) + loaded("Первый", 10) + load("two.lua", 11), start);
+        c = read(0xC0000005, null); Check("разбор: вылет во время загрузки скрипта", c.Culprit == "two.lua" && c.Facts.Any(f => f.Contains("не успел")), c.Verdict);
+        logs(head + load("one.lua", 10) + died(10, "one.lua", "0A000010", "module 'x' not found") + load("two.lua", 11) + loaded("two.lua", 11), start);
+        Check("разбор: незагрузившийся скрипт не вина", read(0xC0000005, windows("gta_sa.exe", "")).Who == CulpritKind.Unknown);
+
+        logs(good, start);
+        c = read(0xC0000005, windows("Extra.asi", Path.Combine(game, "Extra.asi"))); Check("разбор: чужой плагин", c.Who == CulpritKind.Plugin && c.Culprit == "Extra.asi" && c.Facts.Any(f => f.Contains("0xc0000005")), c.Verdict);
+        Check("разбор: плагин самой игры не винится", read(0xC0000005, windows("own.asi", Path.Combine(game, "own.asi"))).Who == CulpritKind.Unknown);
+        Check("разбор: без официального списка плагин не винится", CrashReader.Read(run, game, 0xC0000005, ended, windows("Extra.asi", Path.Combine(game, "Extra.asi")), null).Who == CulpritKind.Unknown);
+        Check("разбор: библиотека скриптов", read(null, windows("draw.dll", Path.Combine(scripts, @"lib\draw.dll"))).Who == CulpritKind.Scripts && read(null, windows("MoonLoader.asi", "")).Who == CulpritKind.Scripts);
+        Check("разбор: ModernCore, своя DLL и драйвер", read(null, windows("ModernCore(x).asi", "")).Who == CulpritKind.ModernCore && read(null, windows("mine.dll", Path.Combine(game, @"preloading_plugins\mine.dll"))).Who == CulpritKind.OwnDll && read(null, windows("nvd3dum.dll", @"C:\Windows\System32\nvd3dum.dll")).Who == CulpritKind.Driver);
+        Check("разбор: системный файл не виноват", read(null, windows("ntdll.dll", @"C:\Windows\System32\ntdll.dll")).Who == CulpritKind.Unknown && read(null, windows("d3d9.dll", "")).Who == CulpritKind.Unknown);
+
+        logs(good, start + at(297) + " | [error] Unhandled exception 0xC0000005\nntdll.dll+0x1234\nExtra.asi+0x20\n");
+        c = read(1, null); Check("разбор: сбой в журнале игры", c.Kind == EndKind.Crash && c.Culprit == "Extra.asi", c.Kind + c.Verdict);
+        logs(good, start + at(200) + " | [info] CEF server message: crash at casino\n"); Check("разбор: текст из интерфейса не сбой", read(0, null).Kind == EndKind.Normal);
+        logs(good, start + at(100) + " | [error] Exception at 0x1\n" + at(299) + " | [info] ExitProcess intercepted, exit code 0\n"); Check("разбор: пережитый сбой не вылет", read(0, null).Kind == EndKind.Normal);
+
+        // Журнал остался от другого запуска.
+        logs(good + died(296, "Первый", "0A000010", "attempt to call a nil value"), start); File.SetLastWriteTimeUtc(ml, started.AddMinutes(-1));
+        Check("разбор: старый журнал не читается", read(0xC0000005, null).Who == CulpritKind.Unknown);
+        File.SetLastWriteTimeUtc(ml, ended); run.NoScripts = true; c = read(0xC0000005, null);
+        Check("разбор: вылет без скриптов", c.Who == CulpritKind.Unknown && !c.CanSkipScripts && c.Facts.Any(f => f.Contains("не в них"))); run.NoScripts = false;
+        run.Shared = true; Check("разбор: общие журналы двух игр не читаются", read(0xC0000005, null).Who == CulpritKind.Unknown && read(0, null).Kind == EndKind.Normal); run.Shared = false;
+
+        // Большой журнал читается с конца, личного в отчёте нет.
+        logs(good + string.Concat(Enumerable.Repeat("[" + at(50) + ".000000] (script)\tПервый: спам в журнале\r\n", 60000)) + died(296, "two.lua", "0B000000", "Secret_Nick сказал: привет"), start);
+        c = read(0xC0000005, null); Check("разбор: большой журнал", new FileInfo(ml).Length > 2000000 && c.Culprit == "two.lua", c.Verdict);
+        var text = c.ToText("1.2.0", new[] { "Secret_Nick" });
+        Check("отчёт: без ника, чата и путей", !text.Contains("Secret") && !text.Contains("привет") && !text.Contains(":\\") && text.Contains("two.lua") && text.Contains("1.2.0"), text);
+        text = Privacy.Clean("Файл \"C:\\Users\\Кто То\\x.lua\" и \\\\srv\\a; Player_One, player_one2 " + Environment.UserName, new[] { "Player_One", "" });
+        Check("отчёт: очистка", !text.Contains("Кто") && !text.Contains("srv") && !text.Contains("Player_One") && !text.Contains(Environment.UserName), text);
+    }
+
+    static void WithoutScripts(string dir)
+    {
+        var home = Path.Combine(dir, "без скриптов"); var game = Path.Combine(home, @"game\arizona"); Directory.CreateDirectory(Path.Combine(game, "moonloader"));
+        File.WriteAllText(Path.Combine(game, Launch.GameExe), "x"); File.WriteAllText(Path.Combine(game, @"moonloader\a.lua"), "a");
+        string asi = Path.Combine(game, "MoonLoader.asi"), off = asi + NoScripts.Hidden, journal = Path.Combine(home, NoScripts.FileName);
+        Check("без скриптов: нет MoonLoader, понятная ошибка", Error(() => NoScripts.TurnOff(game, home)).Contains("нет MoonLoader") && !NoScripts.IsPending(home));
+        File.WriteAllText(asi, "loader");
+        NoScripts.TurnOff(game, home);
+        Check("без скриптов: MoonLoader выключен, скрипты на месте", !File.Exists(asi) && File.Exists(off) && NoScripts.IsPending(home) && File.Exists(Path.Combine(game, @"moonloader\a.lua")));
+        Check("без скриптов: всё возвращается", NoScripts.Restore(home) && File.ReadAllText(asi) == "loader" && !File.Exists(off) && !NoScripts.IsPending(home) && NoScripts.Restore(home));
+
+        // Лаунчер выключился между записью и переименованием или сразу после него.
+        NoScripts.TurnOff(game, home); File.Move(off, asi); Check("без скриптов: прервано до переименования", NoScripts.Restore(home) && File.Exists(asi));
+        NoScripts.TurnOff(game, home); NoScripts.TurnOff(game, home); Check("без скриптов: дважды подряд", File.Exists(off) && NoScripts.Restore(home) && File.Exists(asi));
+        NoScripts.TurnOff(game, home); File.WriteAllText(journal, "{испорчено"); NoScripts.Restore(home); NoScripts.RestoreLeft(game); Check("без скриптов: запись испорчена", File.Exists(asi) && !NoScripts.IsPending(home));
+        NoScripts.TurnOff(game, home); File.Delete(journal); NoScripts.RestoreLeft(game); Check("без скриптов: запись пропала", File.Exists(asi) && !File.Exists(off));
+        NoScripts.TurnOff(game, home); var moved = home + " 2"; Directory.Move(home, moved);
+        Check("без скриптов: папка переехала", NoScripts.Restore(moved) && File.Exists(Path.Combine(moved, @"game\arizona\MoonLoader.asi"))); Directory.Move(moved, home);
+        NoScripts.TurnOff(game, home); Directory.Move(game, game + "x"); Check("без скриптов: диск с игрой отключён, запись остаётся", !NoScripts.Restore(home) && NoScripts.IsPending(home));
+        Directory.Move(game + "x", game); Check("без скриптов: диск вернулся", NoScripts.Restore(home) && File.Exists(asi));
+        NoScripts.TurnOff(game, home); File.WriteAllText(asi, "new loader"); NoScripts.Restore(home);
+        Check("без скриптов: поставленный заново не заменяется, прежний цел", File.ReadAllText(asi) == "new loader" && File.ReadAllText(asi + ".disabled") == "loader" && !File.Exists(off));
+        using (new FileStream(asi, FileMode.Open, FileAccess.Read, FileShare.Read)) Check("без скриптов: занятый файл, запись убрана", Throws(() => NoScripts.TurnOff(game, home)) && !NoScripts.IsPending(home) && File.Exists(asi));
+    }
+
+    static void OwnCrashLog(string dir)
+    {
+        var home = Path.Combine(dir, "сбой лаунчера"); Directory.CreateDirectory(home); new Settings { Nick = "Secret_Nick" }.Save(Path.Combine(home, "settings.json"));
+        var ok = LauncherLog.Write(home, new Version(1, 2, 0), new IOException("нет файла C:\\Users\\Кто То\\a.txt для Secret_Nick"), DateTime.Now) && LauncherLog.Write(home, new Version(1, 2, 0), new InvalidOperationException("вторая"), DateTime.Now);
+        var text = File.ReadAllText(Path.Combine(home, LauncherLog.FileName));
+        Check("журнал сбоев лаунчера", ok && text.Contains("IOException") && text.Contains("вторая") && !text.Contains("Кто То") && !text.Contains("Secret_Nick"), text);
+        Check("журнал сбоев: писать некуда", !LauncherLog.Write(Path.Combine(home, "нет"), new Version(1, 0), new Exception(), DateTime.Now));
+    }
+
+    /// <summary>То же, но с настоящими запусками заглушки.</summary>
+    static void GameEnds(string dir)
+    {
+        if (Launch.IsGameRunning()) { Console.WriteLine("      игра запущена, завершение игры не проверено"); return; }
+        var home = Path.Combine(dir, "лаунчер и вылеты"); var game = Path.Combine(home, @"game\arizona"); Directory.CreateDirectory(game);
+        File.Copy(Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "FakeGame.exe"), Path.Combine(game, Launch.GameExe)); File.WriteAllText(Path.Combine(game, "MoonLoader.asi"), "loader");
+        Func<string, bool, GameStart> prepare = (plan, own) => { File.Delete(Path.Combine(game, "started.txt")); File.WriteAllText(Path.Combine(game, "exit.txt"), plan); return new GameStart { Project = Project.All[0], Game = game, Arguments = "x", Dlls = own ? new List<string> { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SystemX86), "version.dll") } : new List<string>() }; };
+
+        var start = prepare("300 C0000005", false); var process = start.Run(home);
+        Check("конец игры: запись о запуске без личного", process != null && GameRun.Load(home).ProcessId == process.Id && !File.ReadAllText(Path.Combine(home, GameRun.FileName)).Contains(dir));
+        using (var again = start.Record.Find()) Check("конец игры: игра находится по записи", again != null && again.Started == process.Started);
+        var report = CrashReader.Judge(start.Record, process, home); process.Dispose();
+        Check("конец игры: вылет замечен", report.Kind == EndKind.Crash && start.Record.Find() == null, report.Kind.ToString());
+        start.Record.Forget(home); Check("конец игры: запись убрана", GameRun.Load(home) == null);
+        start = prepare("100 0", true); using (process = start.Run(home)) Check("конец игры: обычный выход, запуск со своей DLL", CrashReader.Judge(start.Record, process, home).Kind == EndKind.Normal);
+
+        TimeSpan shortWait = NoScripts.ShortWait; var window = NoScripts.HasWindow; var asi = Path.Combine(game, "MoonLoader.asi");
+        try
+        {
+            NoScripts.ShortWait = TimeSpan.FromSeconds(1); NoScripts.HasWindow = () => true;
+            start = prepare("4000 0", false);
+            using (process = start.Run(home, true))
+            {
+                Check("без скриптов: во время запуска MoonLoader не виден", !File.Exists(asi) && start.Record.NoScripts);
+                Check("без скриптов: вернулся, пока игра ещё работает", NoScripts.WaitAndRestore(home, process) && File.Exists(asi) && process.ExitCode == null);
+                process.Wait(10000);
+            }
+            NoScripts.ShortWait = TimeSpan.FromSeconds(60);
+            start = prepare("300 C0000005", false);
+            using (process = start.Run(home, true)) Check("без скриптов: игра вылетела сразу, MoonLoader вернулся", NoScripts.WaitAndRestore(home, process) && File.Exists(asi) && process.ExitCode == 0xC0000005);
+            start = prepare("100 0", false); start.Game = game; start.Dlls = new List<string> { Path.Combine(game, "exit.txt") };
+            Check("без скриптов: игра не запустилась, MoonLoader вернулся", Throws(() => start.Run(home, true)) && File.Exists(asi) && !NoScripts.IsPending(home));
+            NoScripts.TurnOff(game, home); start = prepare("100 0", false); using (process = start.Run(home)) Check("обычный запуск сначала возвращает MoonLoader", File.Exists(asi) && !NoScripts.IsPending(home));
+            process = null;
+        }
+        finally { NoScripts.ShortWait = shortWait; NoScripts.HasWindow = window; }
+        for (var i = 0; i < 50 && Launch.IsGameRunning(); i++) Thread.Sleep(100);
     }
 
     static void Live()
