@@ -19,7 +19,7 @@ using System.Windows.Threading;
 [assembly: AssemblyTitle("Open Launcher")]
 [assembly: AssemblyProduct("Open Launcher")]
 [assembly: AssemblyDescription("Неофициальный лаунчер Arizona RP и Rodina RP с открытым кодом")]
-[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)] // системные DLL берём только из папки Windows
 
