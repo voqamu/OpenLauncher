@@ -1,5 +1,6 @@
 // Проверки логики. Настоящая игра не запускается: вместо неё работает заглушка FakeGame.cs.
 using System;
+using Microsoft.Win32;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -35,7 +36,7 @@ static class Tests
                 new Action[] { () => SystemLibraries(dir), // первой: дальше все запуски игры идут уже с этой защитой
                     () => StartAndShortcut(dir), () => Dlls(dir), () => PortableMode(dir), () => StartFromShortcut(dir), () => GameEnds(dir) },
                 new Action[] { Arguments, Servers, () => SettingsFile(dir), () => Files(dir), () => Scripts(dir), () => OldAndNewGraphics(dir), () => ModernCorePlugin(dir), () => GameUpdating(dir), () => FullCheckAndReset(dir), () => LauncherUpdate(dir) },
-                new Action[] { () => BigDownload(dir), () => MoonLoaderSetup(dir), () => ScriptLibraries(dir), () => KnownLibraries(dir), () => ProjectModSet(dir), () => ScriptDirectives(dir), Pings, () => OwnArguments(dir), Colors, Questions, CrashKinds, () => CrashReasons(dir), () => WithoutScripts(dir), () => OwnCrashLog(dir) }
+                new Action[] { () => BigDownload(dir), () => MoonLoaderSetup(dir), () => ScriptLibraries(dir), () => KnownLibraries(dir), () => ProjectModSet(dir), () => ScriptDirectives(dir), Pings, () => OwnArguments(dir), Colors, Questions, OldParticles, CrashKinds, () => CrashReasons(dir), () => WithoutScripts(dir), () => OwnCrashLog(dir) }
             };
             var part = Array.IndexOf(argv, "--part");
             foreach (var test in part < 0 ? parts.SelectMany(p => p) : parts[int.Parse(argv[part + 1]) - 1]) test();
@@ -1073,6 +1074,33 @@ static class Tests
     }
 
     // ---------- Вылеты. Все журналы ниже выдуманы ----------
+
+    static void OldParticles()
+    {
+        var real = Particles.KeyPath; var root = @"Software\OpenLauncher tests " + Guid.NewGuid().ToString("N"); // настройку игры проверки не трогают
+        Particles.KeyPath = root + @"\cef\settings";
+        try
+        {
+            Check("частицы: раздел игры", real == @"Software\ARIZONA GAMES\NG\cef\settings");
+            Check("частицы: записи нет, значит новые, и чтение ничего не создаёт", !Particles.AreOld() && Registry.CurrentUser.OpenSubKey(root) == null);
+            Check("частицы: старые записаны и прочитаны", Particles.TrySet(true) && Particles.AreOld());
+            using (var key = Registry.CurrentUser.OpenSubKey(Particles.KeyPath, true))
+            {
+                Check("частицы: вид записи как у соседних настроек игры", key.GetValueKind("particles") == RegistryValueKind.Binary && ((byte[])key.GetValue("particles")).SequenceEqual(new byte[] { 0x30 }));
+                key.SetValue("fogDistance", new byte[] { 0x38, 0x30, 0x30 }, RegistryValueKind.Binary);
+                Check("частицы: новые", Particles.TrySet(false) && !Particles.AreOld() && ((byte[])key.GetValue("particles")).SequenceEqual(new byte[] { 0x31 }));
+                Check("частицы: соседняя настройка цела", ((byte[])key.GetValue("fogDistance")).Length == 3);
+                key.SetValue("particles", new byte[] { 0x30, 0 }, RegistryValueKind.Binary); var withZero = Particles.AreOld();
+                key.SetValue("particles", "0"); var text = Particles.AreOld();
+                key.DeleteValue("particles"); key.SetValue("particles", 0, RegistryValueKind.DWord);
+                Check("частицы: понятны и другие виды записи", withZero && text && Particles.AreOld());
+                key.SetValue("particles", new byte[0], RegistryValueKind.Binary);
+                Check("частицы: пустая запись не считается выбором", !Particles.AreOld());
+            }
+            Check("частицы: только для Arizona", Particles.IsFor(Project.All[0]) && !Particles.IsFor(Project.All[1]));
+        }
+        finally { Particles.KeyPath = real; Registry.CurrentUser.DeleteSubKeyTree(root, false); }
+    }
 
     static void CrashKinds()
     {

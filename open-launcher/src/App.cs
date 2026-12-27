@@ -119,7 +119,7 @@ namespace OpenLauncher
         private CrashReport crash;                       // последний разобранный вылет
         private LauncherRelease release;                 // найденная новая версия лаунчера
         private volatile bool stopUpdate;
-        private CheckBox graphicsBox, modernBox;
+        private CheckBox graphicsBox, modernBox, particlesBox;
         private int graphicsChanges;
         private IDisposable filesLock;
         private FolderState found;                       // что нашлось на диске, null, пока идёт поиск
@@ -206,6 +206,7 @@ namespace OpenLauncher
                     FindFolder(true);
                     updateBar.Visibility = Visibility.Collapsed;
                     filesState.Text = NotChecked;
+                    ShowParticles();
                     await LoadServersAsync();
                     await FolderReadyAsync();
                     if (settings.CheckUpdates) await CheckFilesAsync(false);
@@ -234,6 +235,7 @@ namespace OpenLauncher
                 c.Checked += changed;
                 c.Unchecked += changed;
                 Get<Panel>("Options").Children.Add(c);
+                if (option.Flag == Graphics.Flag) AddParticlesBox();
             }
 
             for (var i = 0; i < Cdn.Kinds.Length; i++)
@@ -319,7 +321,7 @@ namespace OpenLauncher
             Bind("OmitCdn", settings.OmitCdn, on => { settings.OmitCdn = on; cdnKinds.IsEnabled = !on; });
             Bind("CheckUpdates", settings.CheckUpdates, on => settings.CheckUpdates = on);
             Bind("PreloadDlls", settings.PreloadDlls, on => { settings.PreloadDlls = on; ShowPreload(); FindFolder(false); });
-            Window.Activated += (s, e) => { if (Window.IsLoaded && finding.IsCompleted) FindFolder(false); ShowLook(); }; // пока окно было не активно, файлы в папке могли измениться
+            Window.Activated += (s, e) => { if (Window.IsLoaded && finding.IsCompleted) FindFolder(false); ShowLook(); ShowParticles(); }; // пока окно было не активно, файлы в папке могли измениться
             RoutedEventHandler modernChanged = async (s, e) => { if (!switching) await ChangeModernCoreAsync(modernBox.IsChecked == true); };
             modernBox.Checked += modernChanged;
             modernBox.Unchecked += modernChanged;
@@ -395,6 +397,33 @@ namespace OpenLauncher
                 : warning != null ? "Осторожно: " + warning + "."
                 : "Через пробел, например --arz-renderer=auto. Незнакомый игре параметр может сбить и остальные.";
             extraInfo.Foreground = error != null || warning != null ? Brush("#FFB4A8") : (Brush)Window.FindResource("Muted");
+        }
+
+        /// <summary>Это настройка самой игры, а не параметр запуска, поэтому её нет в GameOption. См. Particles.cs.</summary>
+        private void AddParticlesBox()
+        {
+            particlesBox = new CheckBox
+            {
+                Content = "Старые частицы",
+                ToolTip = "Кровь, искры и дым как до Arizona Future.\nТо же, что «Эффекты частиц: Классические» в настройках игры"
+            };
+            // Click, а не Checked: когда галочку меняет ShowParticles, писать ничего не нужно.
+            particlesBox.Click += (s, e) =>
+            {
+                var old = particlesBox.IsChecked == true;
+                if (Particles.TrySet(old)) Say((old ? "Старые" : "Новые") + " частицы включены. " + (Launch.IsGameRunning() ? "Перезапустите игру, чтобы их увидеть." : "Вы увидите их, когда запустите игру."));
+                else Say("Не удалось сохранить выбор частиц. Поменяйте его в настройках игры: «Эффекты частиц».");
+                ShowParticles();
+            };
+            Get<Panel>("Options").Children.Add(particlesBox);
+            ShowParticles();
+        }
+
+        /// <summary>Показывает то, что сейчас выбрано в игре.</summary>
+        private void ShowParticles()
+        {
+            particlesBox.IsEnabled = Particles.IsFor(project);
+            particlesBox.IsChecked = particlesBox.IsEnabled && Particles.AreOld();
         }
 
         /// <summary>Связывает переключатель с настройкой.</summary>
