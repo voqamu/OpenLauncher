@@ -2,19 +2,21 @@
 //   1. Лаунчер спрашивает у GitHub последний выпуск. Вход в аккаунт не нужен, о компьютере ничего не отправляется.
 //   2. По кнопке новый файл скачивается рядом с программой, под именем OpenLauncher.exe.new.
 //   3. Он сверяется с контрольной суммой, которую GitHub сам посчитал для этого файла.
+//      Затем проверяется подпись: её может поставить только владелец ключа, даже если кто-то получил доступ к GitHub.
 //   4. Прежний файл переименовывается в OpenLauncher.exe.old, новый встаёт на его место и запускается.
 //   5. Когда окно новой версии открылось, прежняя закрывается, а её файл удаляется.
 //      Если новая не запустилась, прежний файл возвращается на место.
 // Меняется только сам exe, под каким бы именем он ни лежал. Настройки и игра не затрагиваются.
 //
 // Чтобы выпуск увидели, его тег должен быть вида v1.2.0, файл называться OpenLauncher.exe,
-// а AssemblyVersion в App.cs совпадать с тегом.
+// рядом лежать подпись OpenLauncher.exe.sig из sign.cmd, а AssemblyVersion в App.cs совпадать с тегом.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -29,11 +31,18 @@ namespace OpenLauncher
         /// <summary>Куда разрешено обращаться. Проверяется и каждая переадресация.</summary>
         public Func<Uri, bool> Allowed;
 
+        /// <summary>Открытые ключи, подписи которых принимаются. Пока список пуст, лаунчер не ставит никакие обновления.</summary>
+        public string[] Keys = new string[0];
+
         public static readonly ReleaseSource GitHub = new ReleaseSource
         {
             Api = "https://api.github.com/repos/voqamu/OpenLauncher/releases/latest",
             Downloads = "https://github.com/voqamu/OpenLauncher/releases/download/",
             Pages = "https://github.com/voqamu/OpenLauncher/releases/tag/",
+            // Открытый ключ печатает new-key.cmd. Он не секретный: им можно только проверить подпись, а не поставить её.
+            Keys = new string[]
+            {
+            },
             // Сами файлы GitHub отдаёт с адресов на githubusercontent.com.
             Allowed = u => u.Scheme == "https" && u.IsDefaultPort &&
                 (u.Host == "api.github.com" || u.Host == "github.com" || u.Host.EndsWith(".githubusercontent.com", StringComparison.Ordinal))
@@ -43,13 +52,13 @@ namespace OpenLauncher
     public sealed class LauncherRelease
     {
         public Version Version;
-        public string Url, Page, Sha256;
+        public string Url, SignatureUrl, Page, Sha256;
         public long Size;
     }
 
     public static class SelfUpdate
     {
-        public const string AssetName = "OpenLauncher.exe";
+        public const string AssetName = "OpenLauncher.exe", SignatureName = AssetName + ".sig";
 
         /// <summary>С этим параметром прежняя версия запускает новую. Вторым идёт имя сигнала «окно открылось».</summary>
         public const string Flag = "--updated";
@@ -83,15 +92,17 @@ namespace OpenLauncher
 
             object list;
             root.TryGetValue("assets", out list);
-            var asset = (list as object[] ?? new object[0]).OfType<Dictionary<string, object>>().FirstOrDefault(a => FileCheck.Text(a, "name") == AssetName);
+            var assets = (list as object[] ?? new object[0]).OfType<Dictionary<string, object>>().ToList();
+            var asset = assets.FirstOrDefault(a => FileCheck.Text(a, "name") == AssetName);
             if (asset == null) throw new FormatException("в последнем выпуске нет файла " + AssetName);
+            if (!assets.Any(a => FileCheck.Text(a, "name") == SignatureName)) throw new FormatException("последний выпуск не подписан");
             var digest = DigestRule.Match(FileCheck.Text(asset, "digest") ?? "");
             if (!digest.Success) throw new FormatException("у файла в последнем выпуске нет контрольной суммы");
             object size;
             asset.TryGetValue("size", out size);
             if (!(size is int) || (int)size <= 0 || (int)size > MaxSize) throw new FormatException("у файла в последнем выпуске странный размер");
             // Адрес собирается здесь, а не берётся из ответа: так файл может прийти только из выпусков этого репозитория.
-            return new LauncherRelease { Version = version, Url = source.Downloads + tag + "/" + AssetName, Page = source.Pages + tag, Sha256 = digest.Groups[1].Value, Size = (int)size };
+            return new LauncherRelease { Version = version, Url = source.Downloads + tag + "/" + AssetName, SignatureUrl = source.Downloads + tag + "/" + SignatureName, Page = source.Pages + tag, Sha256 = digest.Groups[1].Value, Size = (int)size };
         }
 
         private static bool IsTrue(Dictionary<string, object> d, string key)
@@ -118,13 +129,37 @@ namespace OpenLauncher
             var ready = false;
             try
             {
+                var signature = await Net.GetAsync(release.SignatureUrl, source.Allowed).ConfigureAwait(false);
                 await Net.DownloadAsync(release.Url, file, release.Size, n => { }, false, source.Allowed).ConfigureAwait(false);
                 if (!ModernCore.Sha256(file).Equals(release.Sha256, StringComparison.OrdinalIgnoreCase)) throw new IOException("скачанный файл не совпал с контрольной суммой");
+                if (!Signed(File.ReadAllBytes(file), signature, source.Keys)) throw new IOException("подпись новой версии не подошла, поэтому ставить её нельзя");
+                // Подписан сам файл, а номер версии внутри него: старый подписанный выпуск под видом нового тоже не пройдёт.
                 // Иначе лаунчер после обновления предлагал бы ту же версию снова и снова.
                 if (VersionOf(file) != release.Version) throw new IOException("в выпуске лежит файл другой версии");
                 ready = true;
             }
             finally { if (!ready) TryDelete(file); }
+        }
+
+        /// <summary>
+        /// Подходит ли подпись хотя бы к одному из ключей. В файле подписи может быть несколько строк, по одной на ключ:
+        /// так при смене ключа выпуск примут и старые лаунчеры, и новые.
+        /// </summary>
+        internal static bool Signed(byte[] data, string signature, string[] keys)
+        {
+            foreach (var line in signature.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Take(10))
+                foreach (var key in keys)
+                    try
+                    {
+                        using (var rsa = new RSACng())
+                        {
+                            rsa.ImportParameters(new RSAParameters { Modulus = Convert.FromBase64String(key), Exponent = new byte[] { 1, 0, 1 } });
+                            if (rsa.VerifyData(data, Convert.FromBase64String(line), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)) return true;
+                        }
+                    }
+                    catch (FormatException) { } // не подпись, а что-то другое
+                    catch (CryptographicException) { }
+            return false;
         }
 
         /// <summary>Версия программы в файле. Сам файл при этом не запускается.</summary>

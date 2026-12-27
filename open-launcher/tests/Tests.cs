@@ -490,7 +490,10 @@ static class Tests
         var before = File.ReadAllBytes(Path.Combine(bin, "FakeGame.exe")); // «прежняя версия», 0.0.0
         var port = new Random().Next(20000, 60000); var host = "http://localhost:" + port + "/";
         var source = new ReleaseSource { Api = host + "latest", Downloads = host + "download/", Pages = host + "tag/", Allowed = u => u.Port == port };
-        Func<string, string, string, string> answer = (tag, digest, more) => "{\"tag_name\":\"" + tag + "\"" + more + ",\"assets\":[{\"name\":\"other.zip\",\"size\":1},{\"name\":\"OpenLauncher.exe\",\"size\":" + body.Length +
+        string open, foreign; var secret = Signer.Create("пароль для проверки", out open); var stranger = Signer.Create("чужой пароль 123", out foreign);
+        source.Keys = new[] { open };
+        var signature = Signer.Sign(body, secret, "пароль для проверки"); var bySomeoneElse = Signer.Sign(body, stranger, "чужой пароль 123"); var served_sig = signature;
+        Func<string, string, string, string> answer = (tag, digest, more) => "{\"tag_name\":\"" + tag + "\"" + more + ",\"assets\":[{\"name\":\"other.zip\",\"size\":1},{\"name\":\"OpenLauncher.exe.sig\",\"size\":513},{\"name\":\"OpenLauncher.exe\",\"size\":" + body.Length +
             (digest == null ? "" : ",\"digest\":\"" + digest + "\"") + ",\"browser_download_url\":\"https://evil.example/OpenLauncher.exe\"}]}";
         var now = new Version(1, 1, 0, 0); var good = answer("v9.8.7", "sha256:" + sum, ",\"draft\":false,\"prerelease\":false");
         var r = SelfUpdate.Parse(good, source, now);
@@ -498,7 +501,7 @@ static class Tests
         Check("обновление лаунчера: та же, прошлая и пробная не предлагаются", new[] { "v1.1.0", "v1.1", "1.0.9", "v0.9" }.All(t => SelfUpdate.Parse(answer(t, null, ""), source, now) == null) &&
             SelfUpdate.Parse(good.Replace("\"prerelease\":false", "\"prerelease\":true"), source, now) == null && SelfUpdate.Parse(good.Replace("\"draft\":false", "\"draft\":true"), source, now) == null);
         Check("обновление лаунчера: 1.10 новее 1.9", SelfUpdate.Parse(answer("v1.10", "sha256:" + sum, ""), source, new Version(1, 9, 0, 0)) != null);
-        foreach (var bad in new[] { answer("v9.8.7", null, ""), answer("v9.8.7", "md5:" + sum, ""), answer("v9.8.7/../../x", "sha256:" + sum, ""), good.Replace("OpenLauncher.exe", "x.exe"), good.Replace("\"size\":" + body.Length, "\"size\":-1"), "{}", "[]", "<html>" })
+        foreach (var bad in new[] { answer("v9.8.7", null, ""), answer("v9.8.7", "md5:" + sum, ""), answer("v9.8.7/../../x", "sha256:" + sum, ""), good.Replace("OpenLauncher.exe\"", "x.exe\""), good.Replace("OpenLauncher.exe.sig", "x.sig"), good.Replace("\"size\":" + body.Length, "\"size\":-1"), "{}", "[]", "<html>" })
             Check("обновление лаунчера: отклонён ответ " + bad.Substring(0, Math.Min(bad.Length, 30)), Throws(() => SelfUpdate.Parse(bad, source, now)));
         Func<string, bool> allowed = u => ReleaseSource.GitHub.Allowed(new Uri(u));
         Check("обновление лаунчера: только GitHub и только HTTPS", allowed("https://github.com/a") && allowed("https://release-assets.githubusercontent.com/a") && allowed(ReleaseSource.GitHub.Api) &&
@@ -509,6 +512,7 @@ static class Tests
         System.Threading.Tasks.Task.Run(() => { while (server.IsListening) try {
             var c = server.GetContext(); var path = c.Request.Url.AbsolutePath; lock (paths) paths.Add(path);
             if (path == "/latest") { var t = System.Text.Encoding.UTF8.GetBytes(good); c.Response.OutputStream.Write(t, 0, t.Length); }
+            else if (path == "/download/v9.8.7/OpenLauncher.exe.sig") { var t = System.Text.Encoding.UTF8.GetBytes(served_sig); c.Response.OutputStream.Write(t, 0, t.Length); }
             else if (path == "/missing") c.Response.StatusCode = 404;
             else if (path == "/file") c.Response.OutputStream.Write(served, 0, served.Length);
             else { c.Response.StatusCode = 302; c.Response.Headers["Location"] = redirect; }
@@ -530,6 +534,23 @@ static class Tests
         served = body; var real = r.Version; r.Version = new Version(9, 9, 9);
         Check("обновление лаунчера: файл другой версии отклонён", refuses() && untouched(), files());
         r.Version = real;
+
+        // Самое важное: у подмены верны и контрольная сумма, и номер версии, не хватает только подписи владельца ключа.
+        foreach (var bad in new[] { bySomeoneElse, "", "не подпись", signature.Substring(4), Signer.Sign(before, secret, "пароль для проверки"), "<html>\n" + bySomeoneElse })
+        {
+            served_sig = bad;
+            Check("подпись: отклонена " + bad.Substring(0, Math.Min(bad.Length, 12)).Trim(), Error(() => SelfUpdate.DownloadAsync(source, r, exe).GetAwaiter().GetResult()).Contains("подпись новой версии не подошла") && untouched(), files());
+        }
+        served_sig = signature; source.Keys = new string[0];
+        Check("подпись: без ключей не ставится ничего", refuses() && untouched(), files());
+        source.Keys = new[] { foreign };
+        Check("подпись: ключ другой, выпуск не ставится", refuses() && untouched(), files());
+        served_sig = signature + "\r\n" + bySomeoneElse;
+        Check("подпись: при смене ключа подходит любая из двух строк", !refuses());
+        source.Keys = new[] { open }; served_sig = signature + "\n"; reset();
+        Check("подпись: ключ открывается только своим паролем", Throws(() => Signer.Sign(body, secret, "пароль для проверкИ")) && Throws(() => Signer.Sign(body, secret.Replace(secret.Substring(secret.Length - 20, 4), "AAAA"), "пароль для проверки")));
+        Check("подпись: в файле ключа нет открытого текста", !secret.Contains(open.Substring(0, 40)));
+        Check("подпись: сборка без ключа не подписывается", Signer.Knows(System.Text.Encoding.Unicode.GetBytes("x" + open + "y"), open) && !Signer.Knows(body, open));
 
         Func<string, int, string> update = (how, seconds) =>
         {
