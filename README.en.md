@@ -8,7 +8,7 @@
 
 An unofficial open-source launcher for Arizona RP and Rodina RP: server list with player counts and ping, game download and repair, MoonLoader with libraries, and a portable mode. A single file, no installation and no administrator rights. The interface is in Russian only.
 
-![Open Launcher window: section menu, server list with player counts and ping, and the launch panel with a desert landscape](docs/launcher.png)
+![Animated Open Launcher window: finding and choosing a server, script sets, builds, the light theme, a night sky in the header and the Rodina servers](docs/launcher.webp)
 
 > [!IMPORTANT]
 > This launcher is not affiliated with the Arizona Games team. Download it only from the [releases page](https://github.com/voqamu/OpenLauncher/releases/latest). The file has no digital signature, so Windows may show a warning: [what to do about it](#if-windows-warns-about-an-unknown-publisher).
