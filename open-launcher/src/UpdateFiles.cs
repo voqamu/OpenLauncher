@@ -47,7 +47,7 @@ namespace OpenLauncher
                 var size = Length(game, f);
                 all.Add(Change(f, size, own.Contains(f) ? ChangeKind.Own : size >= 0 ? ChangeKind.Changed : repair || lost.Contains(f) ? ChangeKind.Missing : ChangeKind.New));
             }
-            all.AddRange(plan.KeptFiles.Select(f => Change(f, Length(game, f), ChangeKind.Kept)));
+            all.AddRange(plan.KeptFiles.Concat(plan.Replaced).Select(f => Change(f, Length(game, f), ChangeKind.Kept)));
             return all.OrderBy(c => c.Kind).ThenBy(c => c.Target, StringComparer.OrdinalIgnoreCase).ToList();
         }
 

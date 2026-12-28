@@ -82,7 +82,7 @@ namespace OpenLauncher
                 case ChangeKind.Missing: return L.T("Недостающие файлы");
                 case ChangeKind.Changed: return L.T("Изменённые файлы");
                 case ChangeKind.Own: return L.T("Файлы, которые вы меняли");
-                default: return L.T("Ваши настройки");
+                default: return L.T("Ваши моды и настройки");
             }
         }
 

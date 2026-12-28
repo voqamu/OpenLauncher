@@ -40,6 +40,8 @@ namespace OpenLauncher
         public readonly List<GameFile> Editable = new List<GameFile>();
         /// <summary>Из Download те, что раньше стояли в игре, а теперь пропали. Остальные отсутствующие новые.</summary>
         public readonly List<GameFile> Lost = new List<GameFile>();
+        /// <summary>Файлы, которые заменил игрок или сборка, хотя Arizona их не меняла. Это не обновление, см. GameUpdate.LeaveReplaced.</summary>
+        public readonly List<GameFile> Replaced = new List<GameFile>();
         public int Checked;
         public long Size { get { return Unique.Sum(f => f.Size); } }
         /// <summary>Одинаковые файлы скачиваются один раз.</summary>
@@ -211,6 +213,24 @@ namespace OpenLauncher
                 if (!original) plan.Own.Add(f);
             }
             return plan;
+        }
+
+        /// <summary>
+        /// Отделяет моды от обновления. Если лаунчер помнит, что в игре уже стоял нынешний официальный файл, значит, новой версии
+        /// не было, а файл заменил игрок или сборка: такой остаётся. Если Arizona выпустила новую версию, файл обновится, а копия сохранится.
+        /// Программы и пустые файлы остаются в списке обновления: их чаще портит вирус, антивирус или сбой диска, чем меняет игрок.
+        /// </summary>
+        public static void LeaveReplaced(UpdatePlan plan, string game, Dictionary<string, string> installed)
+        {
+            foreach (var f in plan.Own.ToList())
+            {
+                string mark;
+                if (FileCheck.IsCode(f.Target) || !installed.TryGetValue(Key(f), out mark)) continue;
+                if (!mark.EndsWith("|" + f.Hash, StringComparison.OrdinalIgnoreCase) || new FileInfo(Path.Combine(game, f.Target)).Length == 0) continue;
+                plan.Own.Remove(f);
+                plan.Download.Remove(f);
+                plan.Replaced.Add(f);
+            }
         }
 
         /// <summary>Изменённые файлы res: они предназначены для правки, и обычная сверка их пропускает.</summary>

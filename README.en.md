@@ -22,7 +22,7 @@ An unofficial open-source launcher for Arizona RP and Rodina RP: server list wit
 - **Reset («Сбросить игру»):** moves MoonLoader, scripts and mods to a backup folder and gives you a clean game.
 - **Crash help:** if the game crashes, the launcher reads the logs, names the likely culprit and offers to start the game once without scripts.
 - **PC check:** if the game does not start, it tells you whether there is enough space, the needed Windows components are installed and the antivirus has not removed files.
-- **Builds (BETA):** several sets of mods, scripts and textures for one game, switching between them and a file with mods for a friend. Still being tested, errors are possible.
+- **[Builds](docs/builds.md) (BETA, documented in Russian):** several sets of mods, scripts and textures for one game, switching between them and a file with mods for a friend. Still being tested, errors are possible.
 - **Report a problem:** prepares a report without nicknames or paths and opens a GitHub page. You send it yourself.
 - **Russian and English.**
 - **Launcher updates:** it notices a new version by itself, but installs it only when you press the button and only if it carries the author's signature.

@@ -917,7 +917,7 @@ namespace OpenLauncher
                 {
                     installed = Graphics.Installed(Graphics.Parse(json), game);
                     FileReport report = null;
-                    if (Portable.IsBeside(game, folder)) plan = PlanUpdate(current, game, json, installed);
+                    if (Portable.IsBeside(game, folder)) plan = PlanUpdate(current, game, json, installed, null, true);
                     else report = FileCheck.Compare(json, game);
                     FileList.Save(json, FileList.SavedPath(folder, current)); // пригодится для смены графики без интернета
                     return report;
@@ -966,7 +966,8 @@ namespace OpenLauncher
 
         /// <summary>Сверяет портативную игру со списком и запоминает совпавшие файлы.</summary>
         /// <param name="full">Полная сверка для починки и сброса или null.</param>
-        private UpdatePlan PlanUpdate(Project current, string game, string json, string graphics, FullCheck full = null)
+        /// <param name="leaveReplaced">Не считать обновлением файлы, которые заменил игрок.</param>
+        private UpdatePlan PlanUpdate(Project current, string game, string json, string graphics, FullCheck full = null, bool leaveReplaced = false)
         {
             if (Swap.IsPending(folder)) throw new IOException(L.T("переключение сборки ещё не закончено"));
             var tag = graphics ?? (settings.IsOn(GameOption.All.First(o => o.Flag == Graphics.Flag)) ? Graphics.New : Graphics.Old);
@@ -975,6 +976,7 @@ namespace OpenLauncher
             var own = Portable.IsBeside(game, folder);
             var known = own ? GameUpdate.LoadInstalled(path) : new Dictionary<string, string>();
             var plan = GameUpdate.Check(GameUpdate.Parse(json, tag), game, known, full);
+            if (leaveReplaced) GameUpdate.LeaveReplaced(plan, game, known);
             if (own) GameUpdate.SaveInstalled(path, known);
             return plan;
         }
@@ -1031,6 +1033,7 @@ namespace OpenLauncher
         private void ShowPlan(UpdatePlan plan, string game, bool manual)
         {
             var kept = plan.Kept.Count == 0 ? "" : L.T(" Ваши изменённые настройки (") + plan.Kept.Count + L.T(") не трогаю: ") + Names(plan.Kept) + ".";
+            if (plan.Replaced.Count > 0) kept += L.T(" Файлы игры, заменённые вами или сборкой ({0}), не трогаю: {1}. Вернуть официальные может «Починить игру».", plan.Replaced.Count, Names(plan.Replaced.Select(f => f.Target)));
             if (plan.Download.Count == 0)
             {
                 filesState.Text = L.T("Портативная игра обновлена, проверено файлов: ") + plan.Checked + "." + kept;
@@ -1079,7 +1082,7 @@ namespace OpenLauncher
                 {
                     var graphics = Graphics.Installed(Graphics.Parse(json), game);
                     if (!running) Recover(current, game, json, graphics, backup);
-                    var p = PlanUpdate(current, game, json, graphics, repair ? ShowFullCheck(false) : null);
+                    var p = PlanUpdate(current, game, json, graphics, repair ? ShowFullCheck(false) : null, !repair);
                     if (repair) GameReset.CheckLinks(game, p.Download.Select(f => f.Target));
                     return p;
                 });

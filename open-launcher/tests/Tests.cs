@@ -505,6 +505,18 @@ static partial class Tests
         Check("обновление: свои файлы замечены", plan.Kept.SequenceEqual(new[] { "stream.ini" }) && plan.Own.Single().Target == "a.img" && plan.Download.All(f => f.Target != "same.img") && plan.Signature.Length == 32);
         File.Delete(Path.Combine(game, "game.dat")); plan = GameUpdate.Check(fresh, game, known); Check("обновление: пропавший файл вернётся", plan.Download.Any(f => f.Target == "game.dat"));
 
+        // Мод вместо официального файла это не обновление, пока Arizona сама не выпустит новый файл.
+        var mine = GameUpdate.Check(old, game, known); GameUpdate.LeaveReplaced(mine, game, known);
+        Check("моды: замена не считается обновлением", mine.Replaced.Single().Target == "a.img" && mine.Own.Count == 0 && mine.Download.Single().Target == "game.dat", string.Join(",", mine.Download.Select(f => f.Target)));
+        Check("моды: в перечне останутся", UpdateFiles.Of(mine, game, false).Single(c => c.Target == "a.img").Kind == ChangeKind.Kept);
+        mine = GameUpdate.Check(fresh, game, known); GameUpdate.LeaveReplaced(mine, game, known);
+        Check("моды: настоящее обновление видно", mine.Replaced.Count == 0 && mine.Own.Single().Target == "a.img" && mine.Download.Any(f => f.Target == "a.img"));
+        var forgot = new Dictionary<string, string>(known); forgot.Remove("a.img"); mine = GameUpdate.Check(old, game, forgot); GameUpdate.LeaveReplaced(mine, game, forgot);
+        Check("моды: без памяти о файле решает игрок", mine.Replaced.Count == 0 && mine.Own.Single().Target == "a.img");
+        put("core $1.asi", "чужая программа", d1); put("a.img", "", d1 + 5000); mine = GameUpdate.Check(old, game, known); GameUpdate.LeaveReplaced(mine, game, known);
+        Check("моды: изменённая программа и пустой файл не скрыты", mine.Replaced.Count == 0 && mine.Own.Count == 2, string.Join(",", mine.Own.Select(f => f.Target)));
+        put("core $1.asi", "core1", d1); put("a.img", "мой архив", d1 + 5000);
+
         // Перечень для окна «Что изменится»: game.dat раньше стоял и пропал, а о модели лаунчер ничего не помнит, значит, она новая.
         var brandNew = GameUpdate.Parse("{\"data\":[" + entry("file", "car.dff", "car", d2) + "]}", Graphics.Old).Single(); plan.Download.Add(brandNew);
         var changes = UpdateFiles.Of(plan, game, false); Func<ChangeKind, string> of = k => string.Join(",", changes.Where(c => c.Kind == k).Select(c => c.Target));
