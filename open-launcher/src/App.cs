@@ -19,7 +19,7 @@ using System.Windows.Threading;
 [assembly: AssemblyTitle("Open Launcher")]
 [assembly: AssemblyProduct("Open Launcher")]
 [assembly: AssemblyDescription("Неофициальный лаунчер Arizona RP и Rodina RP с открытым кодом")]
-[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)] // системные DLL берём только из папки Windows
 
@@ -96,6 +96,8 @@ namespace OpenLauncher
 
         /// <summary>Вопрос «да или нет». Проверки подставляют сюда готовый ответ.</summary>
         public Func<string, bool> Confirm;
+        /// <summary>Вопрос перед заменой файлов игры, из которого можно открыть их перечень.</summary>
+        public Func<string, List<FileChange>, bool> ConfirmFiles;
 
         /// <summary>Показывает, что изменит сброс. null, если игрок отказался, иначе сбросить ли и настройки. Проверки подставляют готовый ответ.</summary>
         public Func<ResetPlan, bool?> AskReset;
@@ -127,7 +129,9 @@ namespace OpenLauncher
         private FolderState found;                       // что нашлось на диске, null, пока идёт поиск
         private Task finding = Task.FromResult(true);    // последний начатый поиск
         private ModsView mods;                           // раздел «Моды» для нынешней папки игры, установка в нём может ещё идти
-        private string signature = "";
+        private string signature = "", lastNote = "";     // lastNote: последнее важное сообщение, для отчёта об ошибке
+        private DateTime serversTime;                    // когда получен показанный список серверов
+        private Action showUpdateFiles = () => { };      // перечень файлов для найденного обновления
 
         private readonly ListBox list;
         private readonly TextBox nick, search, gameFolder, extra;
@@ -175,6 +179,7 @@ namespace OpenLauncher
             checkFiles = Get<Button>("CheckFiles");
 
             Confirm = text => AskView.Ask(Window, Window.Resources, text, true);
+            ConfirmFiles = (text, files) => AskView.Ask(Window, Window.Resources, text, true, L.T("Что изменится"), w => ShowFiles(files, w));
 
             AskReset = plan =>
             {
@@ -253,6 +258,16 @@ namespace OpenLauncher
                 c.Unchecked += changed;
                 Get<Panel>(Array.IndexOf(SpeedOptions, o.Flag) >= 0 ? "OptionsSpeed" : Array.IndexOf(MenuOptions, o.Flag) >= 0 ? "OptionsMenu" : "OptionsLook").Children.Add(c);
                 if (option.Flag == Graphics.Flag) AddParticlesBox();
+            }
+
+            SpeedLimit.Set(settings.SpeedLimit);
+            foreach (var x in SpeedLimit.Choices)
+            {
+                var value = x;
+                var r = new RadioButton { Content = x == 0 ? L.T("Выкл") : x.ToString(), GroupName = "speed", IsChecked = x == settings.SpeedLimit };
+                AutomationName(r, x == 0 ? L.T("Без лимита скорости") : L.T("Лимит {0} Мбит/с", x));
+                r.Checked += (s, e) => { settings.SpeedLimit = value; SpeedLimit.Set(value); Save(); };
+                Get<Panel>("SpeedChoices").Children.Add(r);
             }
 
             for (var i = 0; i < Cdn.Kinds.Length; i++)
@@ -411,8 +426,10 @@ namespace OpenLauncher
             Get<Button>("RepairGame").Click += async (s, e) => await UpdateGameAsync(true);
             Get<Button>("ResetGame").Click += async (s, e) => await ResetGameAsync();
             Get<Button>("StopUpdate").Click += (s, e) => { stopUpdate = true; Say(L.T("Останавливаю...")); };
+            Get<Button>("UpdateFiles").Click += (s, e) => showUpdateFiles();
             Get<Button>("HideUpdate").Click += (s, e) => HideUpdate();
             Get<TextBlock>("LauncherVersion").Text = L.T("Установлена версия {0}. Без вашего согласия ничего не ставится", LauncherVersion);
+            Get<Button>("ReportProblem").Click += (s, e) => ReportProblem();
             Get<Button>("CheckLauncher").Click += async (s, e) => await CheckLauncherAsync(true);
             Get<Button>("UpdateLauncher").Click += async (s, e) => await UpdateLauncherAsync();
             Get<Button>("LauncherNews").Click += (s, e) => OpenReleasePage();
@@ -568,11 +585,18 @@ namespace OpenLauncher
             var cache = Path.Combine(folder, "servers-" + current.Id + ".json");
             try
             {
-                var json = await ServerList.LoadAsync(current, Net.GetAsync);
+                var asked = ServerList.LoadAsync(current, Net.GetAsync);
+                if (servers.Count == 0 && await Task.WhenAny(asked, Task.Delay(2000)) != asked && current == project)
+                {
+                    ShowSavedServers(current, cache); // адреса отвечают медленно, но выбрать сервер уже можно
+                    if (servers.Count > 0) ShowOnline(ServerList.StaleText(serversTime, DateTime.Now), true);
+                }
+                var json = await asked;
                 var fresh = ServerList.Parse(json, current.Id);
                 if (current != project) return; // пока грузили, выбрали другой проект
                 foreach (var s in fresh) s.CopyPing(servers.FirstOrDefault(x => x.Host == s.Host));
                 servers = fresh;
+                serversTime = DateTime.Now;
                 ShowServers();
                 ShowOnline(L.T("Обновлено в {0}", DateTime.Now.ToString("HH:mm")), false);
                 try { File.WriteAllText(cache, json); } catch (IOException) { } catch (UnauthorizedAccessException) { }
@@ -580,19 +604,30 @@ namespace OpenLauncher
             catch (Exception e)
             {
                 if (current != project) return;
-                if (servers.Count == 0 && File.Exists(cache))
-                {
-                    try { servers = ServerList.Parse(File.ReadAllText(cache), current.Id); ShowServers(); }
-                    catch (Exception) { /* сохранённый список испорчен, остаёмся без него */ }
-                }
+                if (servers.Count == 0) ShowSavedServers(current, cache);
                 // Список прошлый, акция могла уже закончиться.
                 if (servers.Any(s => s.Experience > 0)) { foreach (var s in servers) s.Experience = 0; ShowServers(); }
                 var reason = e is TaskCanceledException ? L.T("сервер не ответил за 15 секунд") : e.GetBaseException().Message;
-                ShowOnline(L.T("Не удалось обновить онлайн: ") + reason + (servers.Count > 0 ? L.T(". Показан прошлый список.") : ""), true);
+                ShowOnline((servers.Count > 0 ? ServerList.StaleText(serversTime, DateTime.Now) + ". " : "") + L.T("Не удалось обновить онлайн: ") + reason, true);
                 whyEmpty = L.T("Список серверов не загрузился. Проверьте интернет и нажмите «Обновить».");
                 ShowEmptyList();
             }
             var ignored = MeasurePingsAsync(); // пинг появится сам, ждать его незачем
+        }
+
+        /// <summary>Список с прошлого раза, сохранённый на диске. Акции из него не показываются: они могли уже закончиться.</summary>
+        private void ShowSavedServers(Project current, string cache)
+        {
+            try
+            {
+                if (!File.Exists(cache)) return;
+                var saved = ServerList.Parse(File.ReadAllText(cache), current.Id);
+                foreach (var s in saved) s.Experience = 0;
+                serversTime = File.GetLastWriteTime(cache);
+                servers = saved;
+                ShowServers();
+            }
+            catch (Exception) { /* сохранённый список испорчен, остаёмся без него */ }
         }
 
         /// <summary>Над списком: сколько сейчас играют и когда это узнали. Не получилось обновить, тоже написано здесь.</summary>
@@ -887,7 +922,7 @@ namespace OpenLauncher
                     FileList.Save(json, FileList.SavedPath(folder, current)); // пригодится для смены графики без интернета
                     return report;
                 });
-                if (same() && plan != null) ShowPlan(plan, manual);
+                if (same() && plan != null) ShowPlan(plan, game, manual);
                 else if (same()) ShowReport(r, manual);
                 // Если графику успели сменить во время сверки, результат уже устарел.
                 if (same() && !switching && changes == graphicsChanges && installed != null) ShowGraphics(installed == Graphics.New);
@@ -916,7 +951,7 @@ namespace OpenLauncher
                 return;
             }
             var all = r.Changed.Concat(r.Missing).ToList();
-            Get<Button>("UpdateNow").Visibility = Visibility.Collapsed; // эту копию обновляет официальный лаунчер
+            Get<Button>("UpdateNow").Visibility = Get<Button>("UpdateFiles").Visibility = Visibility.Collapsed; // эту копию обновляет официальный лаунчер
             filesState.Text = L.T("Отличается файлов: ") + r.Changed.Count + L.T(", отсутствует: ") + r.Missing.Count + ".";
             signature = r.Signature;
             string hidden;
@@ -988,7 +1023,12 @@ namespace OpenLauncher
             if (own) GameUpdate.SaveInstalled(path, known);
         }
 
-        private void ShowPlan(UpdatePlan plan, bool manual)
+        private void ShowFiles(List<FileChange> files, Window owner)
+        {
+            UpdateFilesWindow.Create(files, owner, Window.Resources).ShowDialog();
+        }
+
+        private void ShowPlan(UpdatePlan plan, string game, bool manual)
         {
             var kept = plan.Kept.Count == 0 ? "" : L.T(" Ваши изменённые настройки (") + plan.Kept.Count + L.T(") не трогаю: ") + Names(plan.Kept) + ".";
             if (plan.Download.Count == 0)
@@ -998,10 +1038,12 @@ namespace OpenLauncher
             }
             filesState.Text = L.T("Нужно обновить файлов: ") + plan.Download.Count + "." + kept;
             signature = plan.Signature;
+            var files = UpdateFiles.Of(plan, game, false);
+            showUpdateFiles = () => ShowFiles(files, Window);
             string hidden;
             if (!manual && settings.HiddenUpdates.TryGetValue(project.Id, out hidden) && hidden == signature) return;
             updateText.Text = L.T("Есть обновление портативной игры: файлов ") + plan.Download.Count + ", " + Megabytes(plan.Size) + L.T(" МБ. Без него сервер может не пустить. Не совпадают: ") + Names(plan.Download.Select(f => f.Target)) + ".";
-            Get<Button>("UpdateNow").Visibility = Visibility.Visible;
+            Get<Button>("UpdateNow").Visibility = Get<Button>("UpdateFiles").Visibility = Visibility.Visible;
             updateBar.Visibility = Visibility.Visible;
         }
 
@@ -1042,7 +1084,7 @@ namespace OpenLauncher
                     return p;
                 });
                 Get<Button>("StopUpdate").Visibility = Visibility.Collapsed;
-                if (current == project && !repair) ShowPlan(plan, true);
+                if (current == project && !repair) ShowPlan(plan, game, true);
                 var kept = plan.Kept.Count == 0 ? "" : L.T(" Изменённые настройки (") + plan.Kept.Count + L.T(") не тронуты: ") + Names(plan.Kept) + ".";
                 if (plan.Download.Count == 0)
                 {
@@ -1054,12 +1096,14 @@ namespace OpenLauncher
 
                 var missing = await Task.Run(() => plan.Unique.Where(f => !GameUpdate.IsStaged(stage, f)).ToList());
                 var size = missing.Sum(f => f.Size);
-                var absent = plan.Download.Count(f => !File.Exists(Path.Combine(game, f.Target)));
-                if (!Confirm((repair ? L.T("Починить игру ") + current.Title + L.T("?\n\nПапка: ") + game + (beside ? "" : L.T("\nЭта игра лежит не в папке лаунчера, изменится именно она.")) +
-                        L.T("\n\nОтличается от официальных: ") + (plan.Download.Count - absent) + L.T(", не хватает: ") + absent + ". " : L.T("Обновить портативную игру?\n\nФайлов: ") + plan.Download.Count + ". ") +
+                var files = UpdateFiles.Of(plan, game, repair);
+                var absent = files.Count(f => f.OldSize < 0);
+                var fresh = files.Count(f => f.Kind == ChangeKind.New);
+                if (!ConfirmFiles((repair ? L.T("Починить игру ") + current.Title + L.T("?\n\nПапка: ") + game + (beside ? "" : L.T("\nЭта игра лежит не в папке лаунчера, изменится именно она.")) +
+                        L.T("\n\nОтличается от официальных: ") + (plan.Download.Count - absent) + L.T(", не хватает: ") + absent + ". " : L.T("Обновить портативную игру?\n\nФайлов: ") + plan.Download.Count + (fresh > 0 ? L.T(", из них новых: ") + fresh : "") + ". ") +
                     (size > 0 ? L.T("Скачать с сервера ") + current.Title + ": " + Megabytes(size) + L.T(" МБ.") : L.T("Всё уже скачано.")) +
                     L.T("\nВаши скрипты и настройки не изменятся.") +
-                    (plan.Own.Count > 0 ? "\n\n" + (repair ? L.T("Эти файлы повреждены или изменены вами: ") : L.T("Эти файлы вы, похоже, меняли сами: ")) + Names(plan.Own.Select(f => f.Target)) + L.T(". Они заменятся официальными, а копии останутся в папке ") + GameUpdate.BackupFolder + "." : ""))) { Say(repair ? L.T("Игра не менялась.") : L.T("Игра не обновлялась.")); return; }
+                    (plan.Own.Count > 0 ? "\n\n" + (repair ? L.T("Эти файлы повреждены или изменены вами: ") : L.T("Эти файлы вы, похоже, меняли сами: ")) + Names(plan.Own.Select(f => f.Target)) + L.T(". Они заменятся официальными, а копии останутся в папке ") + GameUpdate.BackupFolder + "." : ""), files)) { Say(repair ? L.T("Игра не менялась.") : L.T("Игра не обновлялась.")); return; }
                 await DownloadFilesAsync(missing, current, stage, repair ? L.T("Скачиваю файлы: ") : L.T("Скачиваю обновление: "));
                 if (Launch.IsGameRunning()) { Note(repair ? L.T("Файлы скачаны. Закройте игру и нажмите «Починить игру» ещё раз.") : L.T("Обновление скачано. Закройте игру и нажмите «Обновить игру» ещё раз.")); return; }
 
@@ -1361,6 +1405,14 @@ namespace OpenLauncher
                 Busy(false);
             }
             if (done) Window.Close();
+        }
+
+        private void ReportProblem()
+        {
+            var names = settings.Nicks.Concat(new[] { settings.Nick, nick.Text.Trim() }).ToList();
+            var details = ProblemReport.Details(LauncherVersion.ToString(), project.Title, Portable.IsBeside(GameFolder, folder), lastNote,
+                crash == null ? "" : crash.ToText(LauncherVersion.ToString(), names), LauncherLog.Last(folder), names);
+            ReportWindow.Create(details, names, Window, Window.Resources, url => { using (System.Diagnostics.Process.Start(url)) { } }).ShowDialog();
         }
 
         private void OpenReleasePage()

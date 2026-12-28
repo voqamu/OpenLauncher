@@ -36,7 +36,7 @@ static partial class Tests
                 new Action[] { () => SystemLibraries(dir), // первой: дальше все запуски игры идут уже с этой защитой
                     () => StartAndShortcut(dir), () => Dlls(dir), () => PortableMode(dir), () => StartFromShortcut(dir), () => GameEnds(dir), () => Casing(dir) },
                 new Action[] { Arguments, Servers, Bonuses, () => SettingsFile(dir), () => Files(dir), () => Scripts(dir), () => SetsOfScripts(dir), () => OldAndNewGraphics(dir), () => ModernCorePlugin(dir) },
-                new Action[] { () => BigDownload(dir), () => MoonLoaderSetup(dir), () => ScriptLibraries(dir), () => KnownLibraries(dir), () => ProjectModSet(dir), () => ScriptDirectives(dir), Pings, () => OwnArguments(dir), Colors, Questions, OldParticles, CrashKinds, () => CrashReasons(dir), () => WithoutScripts(dir), () => OwnCrashLog(dir) },
+                new Action[] { () => BigDownload(dir), () => MoonLoaderSetup(dir), () => ScriptLibraries(dir), () => KnownLibraries(dir), () => ProjectModSet(dir), () => ScriptDirectives(dir), Pings, () => OwnArguments(dir), Colors, Questions, OldParticles, CrashKinds, () => CrashReasons(dir), () => WithoutScripts(dir), () => OwnCrashLog(dir), Reports },
                 new Action[] { () => ListOfBuilds(dir), () => CopyOfBuild(dir), ShareRules, () => Sharing(dir), ColoursFromSettings, () => SharingLook(dir), () => SecretsInScripts(dir), () => PcChecks(dir), Languages },
                 new Action[] { () => LauncherUpdate(dir) }, // эти три самые долгие, поэтому идут отдельно
                 new Action[] { () => GameUpdating(dir) },
@@ -118,14 +118,30 @@ static partial class Tests
 
         var arizona = Project.ById("arizona");
         var old = "{\"query\":[" + server("") + "]}";
+        var asked = new List<string>();
         Func<string, string> load = first => ServerList.LoadAsync(arizona, url =>
         {
+            asked.Add(url);
             if (url == arizona.ServersUrl) return System.Threading.Tasks.Task.FromResult(old);
             if (first == null) throw new IOException("нет связи");
             return System.Threading.Tasks.Task.FromResult(first);
         }).Result;
         Check("общий список берётся первым", load(both) == both);
         foreach (var bad in new[] { null, "<html>", "{}", "{\"arizona\":[]}" }) Check("запасной список вместо: " + (bad ?? "ошибки связи"), load(bad) == old);
+        asked.Clear(); load(null); Check("порядок адресов: основной, запасной, список проекта", asked.SequenceEqual(new[] { Project.AllServersUrl, Project.ReserveServersUrl, arizona.ServersUrl }));
+        foreach (var how in new[] { "ошибка", "мусор", "молчит" })
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var got = ServerList.LoadAsync(arizona, url =>
+            {
+                if (url == Project.ReserveServersUrl) return System.Threading.Tasks.Task.FromResult(both);
+                if (how == "ошибка") throw new IOException("нет связи");
+                return how == "мусор" ? System.Threading.Tasks.Task.FromResult("<html>") : new System.Threading.Tasks.TaskCompletionSource<string>().Task;
+            }, 200).Result;
+            Check("запасной адрес, если основной: " + how, got == both && watch.Elapsed.TotalSeconds < 5);
+        }
+        var day = new DateTime(2026, 12, 28, 18, 5, 0);
+        Check("пометка об устаревшем онлайне", ServerList.StaleText(day, day.AddHours(1)) == "Онлайн устарел, список от 18:05" && ServerList.StaleText(day, day.AddDays(1)) == "Онлайн устарел, список от 28.12 в 18:05", ServerList.StaleText(day, day.AddDays(1)));
         Check("запасной список читается", ServerList.Parse(old, "arizona").Count == 1);
 
         Func<int, int, string> at = (m, s) => PayDay.Text(arizona, new DateTime(2026, 12, 27, 14, m, s, DateTimeKind.Utc));
@@ -222,6 +238,8 @@ static partial class Tests
         new Settings { Memory = 0, OmitCdn = true, CheckUpdates = false }.Save(p);
         r = Settings.Load(p);
         Check("«не задавать» сохраняется", r.Memory == 0 && r.OmitCdn && !r.CheckUpdates && !r.WithMoonLoader);
+        new Settings { SpeedLimit = 25 }.Save(p); Check("лимит скорости сохраняется", Settings.Load(p).SpeedLimit == 25);
+        File.WriteAllText(p, "{\"SpeedLimit\":3}"); Check("странный лимит скорости исправлен", Settings.Load(p).SpeedLimit == 0);
         File.WriteAllText(p, "{\"ReserveCdn\":[true]}");
         Check("неполный CDN исправлен", Settings.Load(p).ReserveCdn.Count == 3);
         File.WriteAllText(p, "{\"Memory\":-5,\"Nicks\":null}");
@@ -486,6 +504,17 @@ static partial class Tests
         plan = GameUpdate.Check(fresh, game, known);
         Check("обновление: свои файлы замечены", plan.Kept.SequenceEqual(new[] { "stream.ini" }) && plan.Own.Single().Target == "a.img" && plan.Download.All(f => f.Target != "same.img") && plan.Signature.Length == 32);
         File.Delete(Path.Combine(game, "game.dat")); plan = GameUpdate.Check(fresh, game, known); Check("обновление: пропавший файл вернётся", plan.Download.Any(f => f.Target == "game.dat"));
+
+        // Перечень для окна «Что изменится»: game.dat раньше стоял и пропал, а о модели лаунчер ничего не помнит, значит, она новая.
+        var brandNew = GameUpdate.Parse("{\"data\":[" + entry("file", "car.dff", "car", d2) + "]}", Graphics.Old).Single(); plan.Download.Add(brandNew);
+        var changes = UpdateFiles.Of(plan, game, false); Func<ChangeKind, string> of = k => string.Join(",", changes.Where(c => c.Kind == k).Select(c => c.Target));
+        Check("что изменится: новые, пропавшие, свои и оставленные", of(ChangeKind.New) == "car.dff" && of(ChangeKind.Missing) == "game.dat" && of(ChangeKind.Own) == "a.img" && of(ChangeKind.Kept) == "stream.ini" && of(ChangeKind.Changed) == @"core $1.asi,models\trees.img", string.Join(",", changes.Select(c => c.Kind + " " + c.Target)));
+        Check("что изменится: при починке новых нет", UpdateFiles.Of(plan, game, true).Count(c => c.Kind == ChangeKind.Missing) == 2 && UpdateFiles.Of(plan, game, true).All(c => c.Kind != ChangeKind.New));
+        Check("что изменится: поиск", UpdateFiles.Find(changes, null, " MODELS/tr ").Single().Target == @"models\trees.img" && UpdateFiles.Find(changes, ChangeKind.New, "a").Single().Target == "car.dff" && UpdateFiles.Find(changes, ChangeKind.New, "img").Count == 0 && UpdateFiles.Find(changes, null, null).Count == changes.Count);
+        Check("что изменится: размеры", new FileChange { Kind = ChangeKind.Changed, OldSize = 120000000, NewSize = 134000000 }.SizeText == "120 МБ → 134 МБ" && new FileChange { Kind = ChangeKind.New, OldSize = -1, NewSize = 1500 }.SizeText == "2 КБ" && new FileChange { Kind = ChangeKind.Changed, OldSize = 1400, NewSize = 1500 }.SizeText == "2 КБ");
+        brandNew.Date = 1577836800; Check("что изменится: дата-заглушка не показывается", UpdateFiles.Of(plan, game, false).Single(c => c.Target == "car.dff").Date == null);
+        brandNew.Date = 1796065765; Check("что изменится: настоящая дата показывается", UpdateFiles.Of(plan, game, false).Single(c => c.Target == "car.dff").Date.Value.Year == 2026);
+        plan.Download.Remove(brandNew);
 
         // Скачивание со своего сервера: первый ответ на каждый файл испорчен, помогает повтор.
         var port = new Random().Next(20000, 60000); var seen = new HashSet<string>(); var requests = 0; var spoil = true;
@@ -767,6 +796,12 @@ static partial class Tests
             delay = 0; var left = files.Where(f => !GameUpdate.IsStaged(s5, f)).ToList(); var rest = left.Sum(f => f.Size); seen = 0;
             GameUpdate.DownloadAsync(left, url, s5, n => seen = n).GetAwaiter().GetResult();
             Check("загрузка: продолжение после остановки", all(s5) && seen == rest && resumed > 0, seen + " " + rest);
+
+            // Лимит общий для всех соединений: 10 Мбит/с это 1,25 МБ в секунду.
+            SpeedLimit.Set(10); var s7 = Path.Combine(dir, "big7"); var watch = System.Diagnostics.Stopwatch.StartNew(); error = load(s7, n => { }); var slow = watch.Elapsed.TotalSeconds; SpeedLimit.Set(0);
+            Check("загрузка: лимит скорости", error == "" && all(s7) && slow > size / 1250000.0 - 0.3 && slow < size / 1250000.0 * 1.5 + 1, error + " " + slow + " с, байт " + size);
+            SpeedLimit.Set(10); var s8 = Path.Combine(dir, "big8"); watch.Restart(); error = load(s8, n => { if (n > size / 5) SpeedLimit.Set(0); }); var changed = watch.Elapsed.TotalSeconds; SpeedLimit.Set(0);
+            Check("загрузка: лимит снимается на ходу", error == "" && all(s8) && changed < slow * 0.7, changed + " из " + slow);
 
             // Недокачанный файл испортился на диске: сумма не сойдётся, и он скачается заново.
             var s6 = Path.Combine(dir, "big6"); Directory.CreateDirectory(s6); var last = files.Single(f => f.Target == "f11.img"); File.WriteAllBytes(Path.Combine(s6, last.Hash.ToLowerInvariant() + ".part"), new byte[50000]);
@@ -1482,12 +1517,28 @@ static partial class Tests
         using (new FileStream(asi, FileMode.Open, FileAccess.Read, FileShare.Read)) Check("без скриптов: занятый файл, запись убрана", Throws(() => NoScripts.TurnOff(game, home)) && !NoScripts.IsPending(home) && File.Exists(asi));
     }
 
+    static void Reports()
+    {
+        var names = new List<string> { "Secret_Nick", "" };
+        var details = ProblemReport.Details("1.6.0", "Arizona", true, "Не удалось обновить игру: нет файла C:\\Users\\Кто То\\a.txt", "", "сбой у Secret_Nick", names);
+        Check("отчёт: без ников и путей", details.StartsWith("Open Launcher 1.6.0, Windows ") && details.Contains("Arizona, ru, portable") && details.Contains("Не удалось обновить игру") && details.Contains("Последний сбой лаунчера:") && !details.Contains("Кто То") && !details.Contains("Secret_Nick"), details);
+        var empty = ProblemReport.Details("1.6.0", "Rodina", false, "", "", "", names); Check("отчёт: лишних строк нет", !empty.Contains("\n") && !empty.Contains("portable"), empty);
+        var text = ProblemReport.Text(" Я Secret_Nick, лежит в D:\\Игра\r\nвторая ", "a```b", names);
+        Check("отчёт: рассказ тоже очищен", !text.Contains("Secret_Nick") && !text.Contains("Игра") && text.Contains("\\<путь>") && text.Contains("вторая\r\n\r\n```\r\na\'\'\'b\r\n```"), text);
+        Check("отчёт: заголовок", ProblemReport.Title("\r\n  Не грузит \r\nещё", names) == "Не грузит" && ProblemReport.Title(new string('а', 200), names).Length == 60 && ProblemReport.Title(new string('а', 58) + "\U0001F600 и ещё", names).Length == 59);
+        bool whole; var url = ProblemReport.Url("a & b", "x=1&y #2\r\n", out whole);
+        Check("отчёт: короткий целиком в ссылке", whole && url == ProblemReport.NewIssue + "?title=a%20%26%20b&body=x%3D1%26y%20%232%0D%0A", url);
+        url = ProblemReport.Url(new string('я', 60), new string('я', 4000), out whole);
+        Check("отчёт: длинный через буфер обмена", !whole && url.Length <= ProblemReport.MaxUrl && url.StartsWith(ProblemReport.NewIssue), url.Length + "");
+    }
+
     static void OwnCrashLog(string dir)
     {
         var home = Path.Combine(dir, "сбой лаунчера"); Directory.CreateDirectory(home); new Settings { Nick = "Secret_Nick" }.Save(Path.Combine(home, "settings.json"));
         var ok = LauncherLog.Write(home, new Version(1, 2, 0), new IOException("нет файла C:\\Users\\Кто То\\a.txt для Secret_Nick"), DateTime.Now) && LauncherLog.Write(home, new Version(1, 2, 0), new InvalidOperationException("вторая"), DateTime.Now);
         var text = File.ReadAllText(Path.Combine(home, LauncherLog.FileName));
         Check("журнал сбоев лаунчера", ok && text.Contains("IOException") && text.Contains("вторая") && !text.Contains("Кто То") && !text.Contains("Secret_Nick"), text);
+        var last = LauncherLog.Last(home); Check("журнал сбоев: последняя запись", last.Contains("вторая") && !last.Contains("IOException") && LauncherLog.Last(Path.Combine(home, "нет")) == "", last);
         Check("журнал сбоев: писать некуда", !LauncherLog.Write(Path.Combine(home, "нет"), new Version(1, 0), new Exception(), DateTime.Now));
     }
 

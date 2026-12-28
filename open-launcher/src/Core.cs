@@ -28,6 +28,9 @@ namespace OpenLauncher
         /// <summary>Общий список серверов всех проектов, его читает и официальный лаунчер. Только в нём есть множитель опыта. Раздел проекта называется как Id.</summary>
         public const string AllServersUrl = "https://api.arizona-five.com/launcher/servers";
 
+        /// <summary>Тот же список на запасном адресе. Нужен, когда основной не отвечает.</summary>
+        public const string ReserveServersUrl = "https://arz-api-reserve.s-amp.com/launcher/servers";
+
         /// <summary>Набор MoonLoader из раздела «Моды» официального лаунчера: список файлов и сами файлы. См. ModSet.cs.</summary>
         public string ModListUrl, ModFilesUrl;
 
@@ -310,6 +313,9 @@ namespace OpenLauncher
         /// <summary>Параметры запуска, которые игрок вписал сам.</summary>
         public string ExtraArguments { get; set; }
 
+        /// <summary>Лимит скорости загрузки в мегабитах в секунду, 0 без лимита. Варианты в SpeedLimit.Choices.</summary>
+        public int SpeedLimit { get; set; }
+
         /// <summary>Небезопасная функция из Preload.cs, по умолчанию выключена.</summary>
         public bool PreloadDlls { get; set; }
         /// <summary>Возвращать свернувшееся окно игры позади остальных окон.</summary>
@@ -351,6 +357,7 @@ namespace OpenLauncher
             if (Options == null) Options = new Dictionary<string, bool>();
             if (ReserveCdn == null || ReserveCdn.Count != Cdn.Kinds.Length) ReserveCdn = Cdn.Kinds.Select(k => false).ToList();
             if (Array.IndexOf(Launch.MemoryChoices, Memory) < 0) Memory = 2048;
+            if (Array.IndexOf(OpenLauncher.SpeedLimit.Choices, SpeedLimit) < 0) SpeedLimit = 0;
             Nick = Nick ?? "";
             // До версии 1.5 «Небо» стояло само. Кто на вопрос об оформлении не отвечал, получает нынешнюю палитру по умолчанию, остальным остаётся их выбор.
             if (LookSeen == 0 && !LookChosen && Palette == Palettes.Sky) Palette = null;
@@ -389,6 +396,35 @@ namespace OpenLauncher
             var tmp = path + ".tmp";
             File.WriteAllText(tmp, new JavaScriptSerializer().Serialize(this), new UTF8Encoding(false));
             if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
+        }
+    }
+
+    /// <summary>Общий лимит скорости для всех загрузок лаунчера. Его можно менять, пока файлы скачиваются.</summary>
+    public static class SpeedLimit
+    {
+        /// <summary>Мегабиты в секунду, 0 без лимита. Меньше 10 нельзя: на шесть соединений пришлось бы так мало, что Net принял бы их за зависшие.</summary>
+        public static readonly int[] Choices = { 0, 10, 25, 50, 100 };
+
+        private const double Credit = 0.1; // на столько секунд можно отстать и потом наверстать: таймер Windows неточный
+        private static readonly object Gate = new object();
+        private static readonly Stopwatch Clock = Stopwatch.StartNew();
+        private static double bytesPerSecond, next;
+
+        public static void Set(int megabits)
+        {
+            lock (Gate) { bytesPerSecond = megabits * 1000000 / 8.0; next = 0; }
+        }
+
+        /// <summary>Учитывает скачанное. Возвращает, сколько ждать до следующей порции.</summary>
+        internal static TimeSpan Take(int bytes)
+        {
+            lock (Gate)
+            {
+                if (bytesPerSecond <= 0) return TimeSpan.Zero;
+                var now = Clock.Elapsed.TotalSeconds;
+                next = Math.Max(next, now - Credit) + bytes / bytesPerSecond;
+                return TimeSpan.FromSeconds(Math.Max(0, next - now));
+            }
         }
     }
 
@@ -475,6 +511,8 @@ namespace OpenLauncher
                         to.Write(buffer, 0, n);
                         total += n;
                         progress(total);
+                        var pause = SpeedLimit.Take(n); // меньше секунды, поэтому остановка загрузки не задержится
+                        if (pause > TimeSpan.Zero) await Task.Delay(pause).ConfigureAwait(false);
                         if (!resume || watch.Elapsed.TotalSeconds < SilenceSeconds) continue;
                         if (total - mark < SlowBytes) throw new IOException(L.T("соединение почти остановилось"));
                         mark = total;
@@ -509,16 +547,29 @@ namespace OpenLauncher
             return host != null && HostRule.IsMatch(host);
         }
 
-        /// <summary>Берёт общий список с множителями опыта, а если он недоступен, список одного проекта без них: онлайн важнее.</summary>
-        public static async Task<string> LoadAsync(Project project, Func<string, Task<string>> get)
+        /// <summary>
+        /// Берёт общий список с множителями опыта: с основного адреса, потом с запасного.
+        /// Если недоступны оба, список одного проекта без множителей: онлайн важнее.
+        /// </summary>
+        /// <param name="patience">Сколько миллисекунд ждать каждый из первых двух адресов.</param>
+        public static async Task<string> LoadAsync(Project project, Func<string, Task<string>> get, int patience = 7000)
         {
-            try
-            {
-                var json = await get(Project.AllServersUrl);
-                if (Parse(json, project.Id).Count > 0) return json;
-            }
-            catch (Exception) { /* если не ответит и второй адрес, об ошибке скажет он */ }
+            foreach (var url in new[] { Project.AllServersUrl, Project.ReserveServersUrl })
+                try
+                {
+                    var asked = get(url);
+                    if (await Task.WhenAny(asked, Task.Delay(patience)) != asked) continue;
+                    var json = await asked;
+                    if (Parse(json, project.Id).Count > 0) return json;
+                }
+                catch (Exception) { /* если не ответит и последний адрес, об ошибке скажет он */ }
             return await get(project.ServersUrl);
+        }
+
+        /// <summary>Пометка к сохранённому списку: онлайн в нём старый.</summary>
+        public static string StaleText(DateTime loaded, DateTime now)
+        {
+            return L.T("Онлайн устарел, список от ") + loaded.ToString(loaded.Date == now.Date ? "HH:mm" : L.T("dd.MM в HH:mm"));
         }
 
         /// <param name="section">Раздел в общем списке. В списке одного проекта раздел всегда query.</param>

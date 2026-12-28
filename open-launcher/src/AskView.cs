@@ -1,4 +1,5 @@
 // Вопросы и сообщения лаунчера: своё окно вместо системного с английскими Yes и No. Разметка в AskWindow.xaml.
+using System;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -10,9 +11,18 @@ namespace OpenLauncher
     {
         /// <param name="owner">Окно, поверх которого задан вопрос. null, если окна нет, например при запуске с ярлыка.</param>
         /// <param name="yesByDefault">Что нажмёт Enter. Для удаления и других рискованных действий это отказ.</param>
-        public static bool Ask(Window owner, ResourceDictionary look, string text, bool yesByDefault)
+        /// <param name="more">Надпись на кнопке с подробностями, null, если её нет.</param>
+        /// <param name="showMore">Показывает подробности поверх вопроса. Сам вопрос остаётся открытым.</param>
+        public static bool Ask(Window owner, ResourceDictionary look, string text, bool yesByDefault, string more = null, Action<Window> showMore = null)
         {
             var window = Create(owner, look, text, true, yesByDefault);
+            if (more != null)
+            {
+                var button = (Button)window.FindName("More");
+                button.Content = more;
+                button.Visibility = Visibility.Visible;
+                button.Click += (s, e) => showMore(window);
+            }
             return window.ShowDialog() == true;
         }
 

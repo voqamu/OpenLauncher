@@ -1,0 +1,44 @@
+<!-- «Сообщить об ошибке». Логика в ReportView.cs, сам отчёт в Report.cs -->
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Сообщить об ошибке" Width="680" Height="620" MinWidth="600" MinHeight="500"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True">
+  <Window.Resources>
+    <!-- Обычное поле держит текст посередине, а здесь он начинается сверху -->
+    <ControlTemplate x:Key="Tall" TargetType="TextBox">
+      <Grid>
+        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8">
+          <ScrollViewer x:Name="PART_ContentHost" Margin="0,2"/>
+        </Border>
+        <Border x:Name="ring" BorderBrush="{DynamicResource Accent}" BorderThickness="2" CornerRadius="8" Visibility="Collapsed" IsHitTestVisible="False"/>
+      </Grid>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ring" Property="Visibility" Value="Visible"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate>
+  </Window.Resources>
+  <DockPanel Margin="24,20,24,22">
+    <StackPanel DockPanel.Dock="Bottom">
+      <TextBlock x:Name="State" Text="Сам лаунчер ничего не отправляет. Откроется страница GitHub, нужен аккаунт. Отчёт там увидят все." Style="{DynamicResource Note}" Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite"/>
+      <DockPanel Margin="0,14,0,0" LastChildFill="False">
+        <Button x:Name="Copy" Content="Скопировать отчёт" DockPanel.Dock="Left"/>
+        <Button x:Name="Open" Content="Открыть GitHub" DockPanel.Dock="Right" Margin="8,0,0,0" Style="{DynamicResource Main}" ToolTip="Откроет в браузере новое обращение. Отправляете его вы сами"/>
+        <Button Content="Закрыть" DockPanel.Dock="Right" IsCancel="True"/>
+      </DockPanel>
+    </StackPanel>
+    <Grid>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="3*"/><RowDefinition Height="Auto"/><RowDefinition Height="2*"/></Grid.RowDefinitions>
+      <StackPanel Margin="0,0,0,8">
+        <TextBlock Text="Что случилось?" Style="{DynamicResource Heading}"/>
+        <TextBlock Text="Что вы нажали, чего ждали и что вышло. Пароли и коды сюда не пишите" Style="{DynamicResource Note}"/>
+      </StackPanel>
+      <TextBox x:Name="Story" Grid.Row="1" Template="{StaticResource Tall}" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Что случилось"/>
+      <StackPanel Grid.Row="2" Margin="0,16,0,8">
+        <TextBlock Text="Лаунчер добавит" Style="{DynamicResource Strong}"/>
+        <TextBlock Text="Ники из лаунчера, пути и имя пользователя Windows убраны" Style="{DynamicResource Note}"/>
+      </StackPanel>
+      <TextBox x:Name="Details" Grid.Row="3" Template="{StaticResource Tall}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="13" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Что добавит лаунчер"/>
+    </Grid>
+  </DockPanel>
+</Window>

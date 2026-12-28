@@ -38,6 +38,8 @@ namespace OpenLauncher
         public readonly List<GameFile> KeptFiles = new List<GameFile>();
         /// <summary>Изменённые файлы, которые предназначены для правки. Ищутся только при полной сверке.</summary>
         public readonly List<GameFile> Editable = new List<GameFile>();
+        /// <summary>Из Download те, что раньше стояли в игре, а теперь пропали. Остальные отсутствующие новые.</summary>
+        public readonly List<GameFile> Lost = new List<GameFile>();
         public int Checked;
         public long Size { get { return Unique.Sum(f => f.Size); } }
         /// <summary>Одинаковые файлы скачиваются один раз.</summary>
@@ -189,7 +191,11 @@ namespace OpenLauncher
                 var path = Path.Combine(game, f.Target);
                 if (!File.Exists(path))
                 {
-                    if ((full != null && full.WithDisabled) || !File.Exists(path + DisabledMark)) plan.Download.Add(f); // выключенный игроком файл не возвращаем
+                    if ((full != null && full.WithDisabled) || !File.Exists(path + DisabledMark)) // выключенный игроком файл не возвращаем
+                    {
+                        plan.Download.Add(f);
+                        if (installed.ContainsKey(Key(f))) plan.Lost.Add(f);
+                    }
                     continue;
                 }
                 if (f.Type == "res") // такие файлы предназначены для правки, официальный лаунчер их тоже не обновляет

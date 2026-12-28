@@ -1,6 +1,7 @@
 <!-- Общие стили всех окон. Кисти (Bg, Ink, Accent...) добавляет и меняет LookView.cs по цветам из Palette.cs, поэтому везде DynamicResource. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
   <!-- Bahnschrift есть в Windows 10 и 11: им набраны названия, заголовки и числа -->
   <FontFamily x:Key="Display">Bahnschrift, Segoe UI Semibold, Segoe UI</FontFamily>
   <!-- Поля разделов и ширина боковой колонки. На узком окне их уменьшает BandView.cs -->
@@ -372,6 +373,8 @@
       <Setter.Value>
         <ControlTemplate TargetType="ScrollBar">
           <Track x:Name="PART_Track" IsDirectionReversed="True">
+            <!-- Ползунок не короче половины этого числа, иначе в длинном списке он сжимается в точку -->
+            <Track.Resources><sys:Double x:Key="{x:Static SystemParameters.VerticalScrollBarButtonHeightKey}">56</sys:Double></Track.Resources>
             <Track.Thumb>
               <Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent" Padding="2"><Border Background="{DynamicResource SwitchOff}" CornerRadius="3"/></Border></ControlTemplate></Thumb.Template></Thumb>
             </Track.Thumb>

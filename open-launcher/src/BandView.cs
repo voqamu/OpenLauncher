@@ -450,6 +450,7 @@ namespace OpenLauncher
 
         private void Tell(bool keep, string text)
         {
+            if (keep) lastNote = text;
             toastStays = keep || text.Length > 170; // длинное за несколько секунд не прочитать
             status.Text = text;
             Get<Border>("Toast").Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;

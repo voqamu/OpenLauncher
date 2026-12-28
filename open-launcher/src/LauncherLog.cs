@@ -6,13 +6,14 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace OpenLauncher
 {
     public static class LauncherLog
     {
         public const string FileName = "launcher-crash.log";
-        private const int MaxSize = 200000;
+        private const int MaxSize = 200000, MaxShown = 2000;
 
         /// <returns>true, если записать удалось.</returns>
         public static bool Write(string launcher, Version version, Exception error, DateTime now)
@@ -28,6 +29,23 @@ namespace OpenLauncher
                 return true;
             }
             catch (Exception) { return false; } // лаунчер и так закрывается, вторая ошибка скрыла бы первую
+        }
+
+        /// <summary>Последняя запись журнала или пусто. Нужна для «Сообщить об ошибке».</summary>
+        public static string Last(string launcher)
+        {
+            try
+            {
+                var path = Path.Combine(launcher, FileName);
+                if (!File.Exists(path)) return "";
+                var text = File.ReadAllText(path, Encoding.UTF8);
+                var starts = Regex.Matches(text, @"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d  Open Launcher ", RegexOptions.Multiline);
+                if (starts.Count > 0) text = text.Substring(starts[starts.Count - 1].Index);
+                text = text.Trim();
+                return text.Length > MaxShown ? text.Substring(0, MaxShown) + "..." : text;
+            }
+            catch (IOException) { return ""; }
+            catch (UnauthorizedAccessException) { return ""; }
         }
 
         /// <summary>

@@ -15,7 +15,7 @@ An unofficial open-source launcher for Arizona RP and Rodina RP: server list wit
 
 ## Features
 
-- **Download the game from scratch** into the launcher folder and keep it updated. A game installed by the official launcher is still updated by that launcher.
+- **Download the game from scratch** into the launcher folder and keep it updated. You can see which files will change before an update and limit the download speed. A game installed by the official launcher is still updated by that launcher.
 - **[Portable mode](#portable-mode):** the launcher, the game and its settings live in one folder.
 - **MoonLoader and mods:** installs MoonLoader with popular libraries, turns scripts on and off one by one or in sets, and shows which libraries they are missing. If the game breaks after a change, it puts the scripts back as they were.
 - **Repair («Починить игру»):** finds damaged and missing files and downloads only those.
@@ -23,6 +23,7 @@ An unofficial open-source launcher for Arizona RP and Rodina RP: server list wit
 - **Crash help:** if the game crashes, the launcher reads the logs, names the likely culprit and offers to start the game once without scripts.
 - **PC check:** if the game does not start, it tells you whether there is enough space, the needed Windows components are installed and the antivirus has not removed files.
 - **Builds (BETA):** several sets of mods, scripts and textures for one game, switching between them and a file with mods for a friend. Still being tested, errors are possible.
+- **Report a problem:** prepares a report without nicknames or paths and opens a GitHub page. You send it yourself.
 - **Russian and English.**
 - **Launcher updates:** it notices a new version by itself, but installs it only when you press the button and only if it carries the author's signature.
 
@@ -78,7 +79,7 @@ Open Launcher was inspired by the [mini launcher by Air](https://t.me/by_air/63)
 
 Air made a small program that only starts the game, while Open Launcher also downloads, repairs and updates the game and helps with mods.
 
-| | Air 8.0 | Open Launcher 1.5.0 |
+| | Air 8.0 | Open Launcher 1.6.0 |
 |---|---|---|
 | Starts the game without a forced file check and re-download | yes | yes |
 | Arizona and Rodina | yes | yes |

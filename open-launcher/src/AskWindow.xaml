@@ -6,10 +6,13 @@
         Background="{DynamicResource Bg}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True">
   <DockPanel Margin="24,20,24,22">
     <TextBlock x:Name="Heading" DockPanel.Dock="Top" Style="{DynamicResource Heading}"/>
-    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-      <Button x:Name="No" IsCancel="True" MinWidth="96"/>
-      <Button x:Name="Yes" Style="{DynamicResource Main}" Margin="8,0,0,0" MinWidth="96"/>
-    </StackPanel>
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,20,0,0" LastChildFill="False">
+      <Button x:Name="More" DockPanel.Dock="Left" Visibility="Collapsed"/>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button x:Name="No" IsCancel="True" MinWidth="96"/>
+        <Button x:Name="Yes" Style="{DynamicResource Main}" Margin="8,0,0,0" MinWidth="96"/>
+      </StackPanel>
+    </DockPanel>
     <ScrollViewer Style="{DynamicResource Page}">
       <TextBlock x:Name="Body" TextWrapping="Wrap" LineHeight="20"/>
     </ScrollViewer>

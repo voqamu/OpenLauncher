@@ -159,6 +159,7 @@
           <DockPanel>
             <Path Style="{DynamicResource NoticeIcon}" Data="M12 4L21 19H3Z M12 10V14 M12 16.5V16.6" Stroke="{DynamicResource Warn}"/>
             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right" MaxWidth="520" Margin="16,0,0,0">
+              <Button x:Name="UpdateFiles" Style="{DynamicResource Quiet}" Content="Что изменится" Margin="0,0,8,0" ToolTip="Новые и изменённые файлы. Ничего не скачивает" Visibility="Collapsed"/>
               <Button x:Name="UpdateNow" Style="{DynamicResource Main}" Content="Обновить игру" Margin="0,0,8,0" Visibility="Collapsed"/>
               <Button x:Name="HideUpdate" Content="Скрыть" ToolTip="Не напоминать, пока не появятся новые отличия"/>
             </WrapPanel>
@@ -433,6 +434,9 @@
                 <CheckBox x:Name="WithMoonLoader" VerticalContentAlignment="Top" Margin="0,12,0,0"><TextBlock x:Name="WithMoonLoaderText" TextWrapping="Wrap"/></CheckBox>
                 <Button x:Name="InstallGame" Margin="0,12,0,0" Padding="12,7" HorizontalAlignment="Left" AutomationProperties.Name="Скачать игру в папку лаунчера"><TextBlock Text="Скачать игру в папку лаунчера" TextWrapping="Wrap" TextAlignment="Center"/></Button>
               </StackPanel>
+              <TextBlock Text="Лимит скорости загрузки" Style="{DynamicResource Heading}" Margin="0,26,0,4"/>
+              <TextBlock Text="В мегабитах в секунду. Оставит интернет для других программ, менять можно и во время загрузки" Style="{DynamicResource Note}" Margin="0,0,0,8"/>
+              <Border Style="{DynamicResource Choice}"><UniformGrid x:Name="SpeedChoices" Rows="1"/></Border>
               <TextBlock Text="Резервный CDN" Style="{DynamicResource Heading}" Margin="0,26,0,4"/>
               <TextBlock Text="Запасные адреса загрузки. Включите, если игра не может загрузить свои данные" Style="{DynamicResource Note}" Margin="0,0,0,6"/>
               <CheckBox x:Name="OmitCdn" VerticalContentAlignment="Top"><TextBlock Text="Не задавать, пусть решает игра" TextWrapping="Wrap"/></CheckBox>
@@ -478,6 +482,9 @@
               <TextBlock x:Name="LauncherVersion" Style="{DynamicResource Note}"/>
               <CheckBox x:Name="CheckUpdates" VerticalContentAlignment="Top" Margin="0,8" AutomationProperties.Name="Проверять обновления при запуске" ToolTip="Обновления игры и самого лаунчера. Без вашего согласия ничего не ставится"><TextBlock Text="Проверять обновления при запуске" TextWrapping="Wrap"/></CheckBox>
               <Button x:Name="CheckLauncher" Style="{DynamicResource Iconed}" Content="Проверить сейчас" Tag="M20 11A8 8 0 1 0 17.7 17 M20 5V11H14" HorizontalAlignment="Left" AutomationProperties.Name="Проверить обновления лаунчера"/>
+              <TextBlock Text="Что-то не работает?" Style="{DynamicResource Heading}" Margin="0,26,0,4"/>
+              <TextBlock Text="Лаунчер соберёт отчёт без ников и путей, а отправите его вы сами" Style="{DynamicResource Note}" Margin="0,0,0,10"/>
+              <Button x:Name="ReportProblem" Content="Сообщить об ошибке" HorizontalAlignment="Left"/>
               <TextBlock Text="Сброс" Style="{DynamicResource Heading}" Margin="0,26,0,4"/>
               <TextBlock Text="Удалит ники, избранное и все настройки лаунчера. Игру не затронет" Style="{DynamicResource Note}" Margin="0,0,0,10"/>
               <Button x:Name="ResetSettings" Content="Сбросить настройки" HorizontalAlignment="Left" AutomationProperties.Name="Сбросить настройки лаунчера"/>
